@@ -1,0 +1,344 @@
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { useAquariumControl } from '@/hooks/use-aquarium-control';
+import { useTheme } from '@/hooks/use-theme';
+import type { Aquarium, AutomationSettings, SystemField, SystemMode } from '@/types/domain';
+import { formatAutomationTime } from '@/utils/aquarium-control';
+
+type Props = {
+  aquarium: Aquarium;
+  onChanged: () => void;
+};
+
+export function AquariumControlPanel({ aquarium, onChanged }: Props) {
+  const theme = useTheme();
+  const controls = useAquariumControl(aquarium, onChanged);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<AutomationSettings>(controls.settings);
+
+  const openEditor = () => {
+    setDraft(controls.settings);
+    setEditing(true);
+  };
+
+  const saveEditor = async () => {
+    const saved = await controls.saveSchedule(draft);
+    if (saved) setEditing(false);
+  };
+
+  return (
+    <View style={[styles.panel, { borderColor: theme.border }]}>
+      <View style={styles.sectionHeader}>
+        <View style={styles.flexOne}>
+          <ThemedText type="default" style={styles.sectionTitle}>Device controls</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Commands are sent only to this aquarium&apos;s registered device path.
+          </ThemedText>
+        </View>
+        <View style={[styles.modeBadge, { backgroundColor: theme.accentSoft }]}>
+          <ThemedText type="smallBold" style={{ color: theme.accent }}>
+            {controls.mode === 'manual' ? 'MANUAL' : 'AUTOMATION'}
+          </ThemedText>
+        </View>
+      </View>
+
+      {controls.error ? (
+        <View style={[styles.errorBox, { borderColor: theme.danger }]}>
+          <ThemedText type="small" style={{ color: theme.danger }}>{controls.error}</ThemedText>
+        </View>
+      ) : null}
+
+      <View style={[styles.segmented, { borderColor: theme.border }]}>
+        {(['manual', 'automation'] as SystemMode[]).map((mode) => {
+          const active = controls.mode === mode;
+          return (
+            <Pressable
+              key={mode}
+              accessibilityRole="button"
+              disabled={controls.busy}
+              onPress={() => void controls.changeMode(mode)}
+              style={[
+                styles.segment,
+                active && { backgroundColor: theme.accentStrong },
+                controls.busy && styles.disabled,
+              ]}>
+              <ThemedText type="smallBold" style={active ? styles.whiteText : undefined}>
+                {mode === 'manual' ? 'Manual' : 'Automation'}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <ThemedView type="backgroundElement" style={styles.controlCard}>
+        <ThemedText type="smallBold">Manual controls</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Switch to Manual mode before sending equipment commands.
+        </ThemedText>
+
+        {(['feeder', 'light', 'filter'] as SystemField[]).map((field) => {
+          const display = controls.actionDisplays[field];
+          return (
+            <View key={field} style={[styles.controlRow, { borderTopColor: theme.border }]}>
+              <View style={styles.flexOne}>
+                <ThemedText type="smallBold" style={styles.capitalize}>{field}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{display.status}</ThemedText>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={display.disabled}
+                onPress={() => void controls.runManualAction(field)}
+                style={[
+                  styles.compactButton,
+                  { backgroundColor: theme.accentStrong },
+                  display.disabled && styles.disabled,
+                ]}>
+                <ThemedText type="smallBold" style={styles.whiteText}>{display.label}</ThemedText>
+              </Pressable>
+            </View>
+          );
+        })}
+      </ThemedView>
+
+      <ThemedView type="backgroundElement" style={styles.controlCard}>
+        <View style={styles.sectionHeader}>
+          <View style={styles.flexOne}>
+            <ThemedText type="smallBold">Automation schedule</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {controls.settings.enabled ? 'Enabled' : 'Disabled'}
+            </ThemedText>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            disabled={controls.busy}
+            onPress={openEditor}
+            style={[styles.outlineButton, { borderColor: theme.border }, controls.busy && styles.disabled]}>
+            <ThemedText type="smallBold">Edit</ThemedText>
+          </Pressable>
+        </View>
+
+        <ScheduleRow label="Feeding" value={controls.settings.feedingTimes.map(formatAutomationTime).join(', ')} />
+        <ScheduleRow label="Light" value={`${formatAutomationTime(controls.settings.lightOnTime)} – ${formatAutomationTime(controls.settings.lightOffTime)}`} />
+        <ScheduleRow label="Filtration" value={`${formatAutomationTime(controls.settings.filtrationStartTime)} for ${controls.settings.filtrationRuntimeHours}h`} />
+
+        <Pressable
+          accessibilityRole="button"
+          disabled={controls.busy}
+          onPress={() => void controls.toggleAutomation()}
+          style={[
+            styles.fullButton,
+            { backgroundColor: controls.settings.enabled ? theme.warning : theme.success },
+            controls.busy && styles.disabled,
+          ]}>
+          <ThemedText type="smallBold" style={styles.whiteText}>
+            {controls.settings.enabled ? 'Disable Automation' : 'Enable Automation'}
+          </ThemedText>
+        </Pressable>
+      </ThemedView>
+
+      <ThemedText type="small" themeColor="textSecondary">
+        Physical operation still depends on an online ESP32 and correctly wired equipment.
+      </ThemedText>
+
+      <AutomationEditor
+        visible={editing}
+        aquariumName={aquarium.name}
+        draft={draft}
+        saving={controls.busy}
+        error={controls.error}
+        onChange={setDraft}
+        onClose={() => setEditing(false)}
+        onSave={() => void saveEditor()}
+      />
+    </View>
+  );
+}
+
+function ScheduleRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.scheduleRow}>
+      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
+      <ThemedText type="smallBold" style={styles.scheduleValue}>{value || 'Not set'}</ThemedText>
+    </View>
+  );
+}
+
+function AutomationEditor({
+  visible,
+  aquariumName,
+  draft,
+  saving,
+  error,
+  onChange,
+  onClose,
+  onSave,
+}: {
+  visible: boolean;
+  aquariumName: string;
+  draft: AutomationSettings;
+  saving: boolean;
+  error: string;
+  onChange: (settings: AutomationSettings) => void;
+  onClose: () => void;
+  onSave: () => void;
+}) {
+  const theme = useTheme();
+
+  const updateFeedingTime = (index: number, value: string) => {
+    onChange({
+      ...draft,
+      feedingTimes: draft.feedingTimes.map((time, timeIndex) =>
+        timeIndex === index ? value : time
+      ),
+    });
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={[styles.modalScreen, { backgroundColor: theme.background }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <SafeAreaView style={styles.modalSafeArea}>
+          <ScrollView contentContainerStyle={styles.modalContent} keyboardShouldPersistTaps="handled">
+            <View style={styles.sectionHeader}>
+              <View style={styles.flexOne}>
+                <ThemedText type="subtitle" style={styles.modalTitle}>Automation settings</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">{aquariumName}</ThemedText>
+              </View>
+              <Pressable onPress={onClose} style={[styles.outlineButton, { borderColor: theme.border }]}>
+                <ThemedText type="smallBold">Close</ThemedText>
+              </Pressable>
+            </View>
+
+            {error ? (
+              <View style={[styles.errorBox, { borderColor: theme.danger }]}>
+                <ThemedText type="small" style={{ color: theme.danger }}>{error}</ThemedText>
+              </View>
+            ) : null}
+
+            <ThemedView type="panel" style={[styles.formCard, { borderColor: theme.border }]}>
+              <View style={styles.sectionHeader}>
+                <ThemedText type="smallBold">Feeding times</ThemedText>
+                <Pressable
+                  disabled={saving}
+                  onPress={() => onChange({ ...draft, feedingTimes: [...draft.feedingTimes, '12:00'] })}
+                  style={[styles.outlineButton, { borderColor: theme.border }, saving && styles.disabled]}>
+                  <ThemedText type="smallBold">Add time</ThemedText>
+                </Pressable>
+              </View>
+
+              {draft.feedingTimes.map((time, index) => (
+                <View key={index} style={styles.timeRow}>
+                  <TimeInput label={`Feeding ${index + 1}`} value={time} onChange={(value) => updateFeedingTime(index, value)} />
+                  <Pressable
+                    disabled={saving || draft.feedingTimes.length === 1}
+                    onPress={() => onChange({
+                      ...draft,
+                      feedingTimes: draft.feedingTimes.filter((_, timeIndex) => timeIndex !== index),
+                    })}
+                    style={[
+                      styles.removeButton,
+                      { borderColor: theme.danger },
+                      (saving || draft.feedingTimes.length === 1) && styles.disabled,
+                    ]}>
+                    <ThemedText type="smallBold" style={{ color: theme.danger }}>Remove</ThemedText>
+                  </Pressable>
+                </View>
+              ))}
+
+              <TimeInput label="Light on" value={draft.lightOnTime} onChange={(value) => onChange({ ...draft, lightOnTime: value })} />
+              <TimeInput label="Light off" value={draft.lightOffTime} onChange={(value) => onChange({ ...draft, lightOffTime: value })} />
+              <TimeInput label="Filtration start" value={draft.filtrationStartTime} onChange={(value) => onChange({ ...draft, filtrationStartTime: value })} />
+
+              <View style={styles.inputGroup}>
+                <ThemedText type="small" themeColor="textSecondary">Runtime hours (1–24)</ThemedText>
+                <TextInput
+                  value={Number.isFinite(draft.filtrationRuntimeHours) ? String(draft.filtrationRuntimeHours) : ''}
+                  onChangeText={(value) => onChange({
+                    ...draft,
+                    filtrationRuntimeHours: value.trim() ? Number(value) : Number.NaN,
+                  })}
+                  keyboardType="number-pad"
+                  editable={!saving}
+                  style={[styles.input, { borderColor: theme.border, color: theme.text }]}
+                  placeholderTextColor={theme.textSecondary}
+                />
+              </View>
+            </ThemedView>
+
+            <Pressable
+              disabled={saving}
+              onPress={onSave}
+              style={[styles.fullButton, { backgroundColor: theme.accentStrong }, saving && styles.disabled]}>
+              <ThemedText type="smallBold" style={styles.whiteText}>
+                {saving ? 'Saving…' : 'Save Schedule'}
+              </ThemedText>
+            </Pressable>
+          </ScrollView>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+function TimeInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.inputGroup, styles.flexOne]}>
+      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        maxLength={5}
+        keyboardType="numbers-and-punctuation"
+        placeholder="HH:MM"
+        placeholderTextColor={theme.textSecondary}
+        style={[styles.input, { borderColor: theme.border, color: theme.text }]}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: { borderTopWidth: 1, paddingTop: Spacing.three, gap: Spacing.three },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  sectionTitle: { fontWeight: '700' },
+  flexOne: { flex: 1 },
+  modeBadge: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
+  errorBox: { borderWidth: 1, borderRadius: 12, padding: Spacing.two, backgroundColor: 'rgba(127, 29, 29, 0.18)' },
+  segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 4, gap: 4 },
+  segment: { flex: 1, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
+  whiteText: { color: '#ffffff' },
+  disabled: { opacity: 0.45 },
+  controlCard: { borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
+  controlRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
+  capitalize: { textTransform: 'capitalize' },
+  compactButton: { minWidth: 104, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center' },
+  outlineButton: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' },
+  fullButton: { borderRadius: 13, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center' },
+  scheduleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.three },
+  scheduleValue: { flex: 1, textAlign: 'right' },
+  modalScreen: { flex: 1 },
+  modalSafeArea: { flex: 1 },
+  modalContent: { padding: Spacing.three, gap: Spacing.three },
+  modalTitle: { fontSize: 27, lineHeight: 34 },
+  formCard: { borderWidth: 1, borderRadius: 18, padding: Spacing.three, gap: Spacing.three },
+  timeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
+  inputGroup: { gap: Spacing.one },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, fontSize: 16, backgroundColor: 'rgba(15, 23, 42, 0.55)' },
+  removeButton: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 11 },
+});

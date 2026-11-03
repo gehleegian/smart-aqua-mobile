@@ -1,56 +1,47 @@
-# Welcome to your Expo app 👋
+# SmartAqua Pro Mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Mobile-friendly Expo SDK 57 application for the SmartAqua Pro aquarium monitoring and automation project.
 
-## Get started
+The mobile app uses the same Firebase Authentication, Cloud Firestore collections, Realtime Database paths, user roles, and aquarium ownership rules as the web application.
 
-1. Install dependencies
+## Local setup
 
-   ```bash
+1. Install dependencies:
+
+   ```powershell
    npm install
    ```
 
-2. Start the app
+2. Copy `.env.example` to `.env` and enter the same Firebase web-app configuration used by `smart-aqua-pro-v1`.
 
-   ```bash
-   npx expo start
+3. Start Expo:
+
+   ```powershell
+   npm start
    ```
 
-In the output, you'll find options to open the app in a
+4. Open the project using Expo Go with SDK 57, an Android/iOS simulator, or the Expo web target.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+## Firebase environment variables
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+The application expects these local variables:
 
-## Get a fresh project
+- `EXPO_PUBLIC_FIREBASE_API_KEY`
+- `EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN`
+- `EXPO_PUBLIC_FIREBASE_PROJECT_ID`
+- `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET`
+- `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
+- `EXPO_PUBLIC_FIREBASE_APP_ID`
+- `EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID`
+- `EXPO_PUBLIC_FIREBASE_DATABASE_URL`
 
-When you're ready, run:
+The `.env` file is ignored by Git. Do not commit private keys, service-account files, passwords, or authentication tokens.
 
-```bash
-npm run reset-project
-```
+## Role behavior
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+- User/Caretaker: sees only aquariums assigned to the authenticated account, subscribes only to those device paths, and can use the same manual and automation controls as the web application.
+- Administrator: sees account and aquarium ownership directory information only. Live readings and device controls are unavailable.
 
-### Other setup steps
+Manual commands use the shared Realtime Database paths under `devices/{aquariumId}`. Automation settings remain in the aquarium Firestore document and are synchronized to the device control profile.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Missing device readings display as unavailable. The application does not generate mock or random telemetry.
