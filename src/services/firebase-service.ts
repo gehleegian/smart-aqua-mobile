@@ -22,6 +22,7 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { mapTelemetry } from '@/utils/device-telemetry-parser';
+import { normalizeDeviceId, validateDeviceId } from '@/utils/device-claim';
 
 import { auth, db, firebaseConfigurationError, functions, rtdb } from '@/firebase';
 import type {
@@ -467,7 +468,10 @@ async function requireAquariumProfileOwner(aquariumId: string) {
   return { firebase, profile, snapshot, data };
 }
 
-export async function createAquariumProfile(data: AquariumProfileWriteData) {
+export async function createAquariumProfile(
+  data: AquariumProfileWriteData,
+  device: { deviceId: string },
+) {
   const firebase = requireFirebase();
   const current = firebase.auth.currentUser;
   if (!current) throw new Error('You must be logged in to add an aquarium.');
@@ -478,30 +482,29 @@ export async function createAquariumProfile(data: AquariumProfileWriteData) {
     throw new Error('Administrators cannot create user aquarium profiles.');
   }
 
-  const now = new Date().toISOString();
-  const aquariumRef = doc(collection(firebase.db, 'aquariums'));
-  const payload = {
-    ...data,
-    temp: data.minTemp,
-    level: 100,
-    quality: 100,
-    feeder: 'Active' as const,
-    light: 'On' as const,
-    filter: 'Active' as const,
-    ownerId: current.uid,
-    ownerName: profile.name,
-    createdAt: now,
-    updatedAt: now,
-    directorySchemaVersion: DIRECTORY_SCHEMA_VERSION,
-  };
-  const batch = writeBatch(firebase.db);
-  batch.set(aquariumRef, payload);
-  batch.set(
-    doc(firebase.db, DIRECTORY_COLLECTION, aquariumRef.id),
-    buildDirectoryDocument(payload, now)
-  );
-  await batch.commit();
-  return mapAquarium(aquariumRef.id, payload);
+  const error = validateDeviceId(device.deviceId);
+  if (error) throw new Error(error);
+  const base = process.env.EXPO_PUBLIC_SMARTAQUA_API_URL;
+  if (!base) throw new Error('Device setup server is not configured. Contact the app provider.');
+  const url = new URL('/api/devices/claim', base);
+  if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) {
+    throw new Error('The device setup server must use HTTPS.');
+  }
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await current.getIdToken()}` },
+      body: JSON.stringify({ deviceId: normalizeDeviceId(device.deviceId), profile: data }),
+    });
+  } catch {
+    throw new Error('Connection interrupted. Retry with the same account and device ID to resume setup.');
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : 'Device setup is unavailable.');
+  if (result?.status !== 'claimed' || typeof result.aquariumId !== 'string' ||
+    result.deviceId !== normalizeDeviceId(device.deviceId)) throw new Error('Unexpected device setup response.');
+  return result.aquariumId as string;
 }
 
 export async function updateAquariumProfile(

@@ -87,7 +87,7 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
       <ThemedView type="backgroundElement" style={styles.controlCard}>
         <ThemedText type="smallBold">Manual controls</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          Switch to Manual mode before sending equipment commands.
+          Manual controls work while automation is enabled. Light and filter overrides last until the next scheduled change. Schedules use UTC+8.
         </ThemedText>
 
         {(['feeder', 'light', 'filter'] as SystemField[]).map((field) => {

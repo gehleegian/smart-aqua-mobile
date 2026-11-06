@@ -142,6 +142,7 @@ export type AquariumDirectoryEntry = Pick<
 >;
 
 export type DeviceTelemetry = {
+  lightState?: 'On' | 'Off';
   temperatureC?: number;
   temperatureReadingValid?: boolean;
   waterLevelPercent?: number;
@@ -151,6 +152,7 @@ export type DeviceTelemetry = {
   tdsReadingValid?: boolean;
   ph?: number;
   turbidity?: number;
+  turbidityState?: 'Clear' | 'Cloudy' | 'Unknown';
   filterState?: 'Active' | 'Inactive';
   equipmentStatus?: 'Normal' | 'Warning' | 'Fault' | 'Unknown';
   powerStatus?: 'Online' | 'Offline' | 'Power Interruption' | 'Unknown';

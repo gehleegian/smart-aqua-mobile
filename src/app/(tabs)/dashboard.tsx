@@ -17,11 +17,10 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { formatReading, useMobileData } from '@/hooks/use-mobile-data';
 import { useTheme } from '@/hooks/use-theme';
-import type { Aquarium, DeviceTelemetry, SimulationScenario } from '@/types/domain';
+import type { Aquarium, DeviceTelemetry } from '@/types/domain';
 import {
   assessTelemetry,
   getTelemetryDisplay,
-  createSimulatedTelemetry,
 } from '@/utils/monitoring-assessment';
 
 export default function DashboardScreen() {
@@ -82,6 +81,7 @@ export default function DashboardScreen() {
               selectedAquarium={selectedAquarium}
               selectedAquariumId={selectedAquarium?.id || ''}
               telemetry={selectedAquarium ? data.telemetry[selectedAquarium.id] : null}
+              telemetryReceivedAt={data.telemetryReceivedAt}
               telemetryError={selectedAquarium ? data.telemetryErrors[selectedAquarium.id] : ''}
               onSelect={setSelectedAquariumId}
             />
@@ -129,6 +129,7 @@ function UserDashboard({
   selectedAquarium,
   selectedAquariumId,
   telemetry,
+  telemetryReceivedAt,
   telemetryError,
   onSelect,
 }: {
@@ -136,31 +137,26 @@ function UserDashboard({
   selectedAquarium: Aquarium | null;
   selectedAquariumId: string;
   telemetry: DeviceTelemetry | null | undefined;
+  telemetryReceivedAt: number;
   telemetryError?: string;
   onSelect: (id: string) => void;
 }) {
   const theme = useTheme();
-  const [simulationEnabled, setSimulationEnabled] = useState(false);
   const [assessmentNow, setAssessmentNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setAssessmentNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-  const [simulationScenario, setSimulationScenario] = useState<SimulationScenario>('normal');
-  const simulatedTelemetry = useMemo(
-    () => selectedAquarium && simulationEnabled
-      ? createSimulatedTelemetry(selectedAquarium, simulationScenario)
-      : null,
-    [selectedAquarium, simulationEnabled, simulationScenario]
-  );
-  const display = getTelemetryDisplay(telemetry, simulatedTelemetry, assessmentNow);
+  // Subscription captures receive time without an impure clock read in render.
+  const receivedNow = Math.max(assessmentNow, telemetryReceivedAt);
+  const display = getTelemetryDisplay(telemetry, null, receivedNow);
   const displayedTelemetry = display.telemetry;
   const telemetrySource = display.source;
   const conditionAssessment = useMemo(
     () => selectedAquarium
-      ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, assessmentNow)
+      ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, receivedNow)
       : null,
-    [displayedTelemetry, selectedAquarium, telemetrySource, assessmentNow]
+    [displayedTelemetry, selectedAquarium, telemetrySource, receivedNow]
   );
 
   if (!selectedAquarium) {
@@ -172,7 +168,7 @@ function UserDashboard({
   }
 
   const state = display.state;
-  const stateLabel = simulationEnabled ? 'SIMULATED' : state === 'live' ? 'Live' : state === 'offline' ? 'Device offline' : 'No live data';
+  const stateLabel = state === 'live' ? 'Live' : state === 'offline' ? 'Device offline' : 'No live data';
 
   return (
     <>
@@ -191,43 +187,6 @@ function UserDashboard({
             </Pressable>
           ))}
         </ScrollView>
-      ) : null}
-
-      {__DEV__ ? (
-        <ThemedView type="panel" style={[styles.simulatorPanel, { borderColor: theme.warning }]}>
-          <ThemedText type="smallBold" style={{ color: theme.warning }}>
-            Development telemetry simulator
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Simulated readings stay on this device and cannot operate equipment.
-          </ThemedText>
-          <View style={styles.simulatorActions}>
-            {(['normal', 'warning', 'critical'] as SimulationScenario[]).map((scenario) => (
-              <Pressable
-                key={scenario}
-                disabled={!simulationEnabled}
-                onPress={() => setSimulationScenario(scenario)}
-                style={[
-                  styles.simulatorChoice,
-                  { borderColor: simulationScenario === scenario ? theme.warning : theme.border },
-                  !simulationEnabled && styles.disabled,
-                ]}>
-                <ThemedText type="small">{scenario}</ThemedText>
-              </Pressable>
-            ))}
-            <Pressable
-              onPress={() => setSimulationEnabled((current) => !current)}
-              style={[styles.simulatorToggle, { backgroundColor: simulationEnabled ? theme.danger : theme.accentStrong }]}>
-              <ThemedText type="smallBold" style={styles.simulatorToggleText}>
-                {simulationEnabled ? 'Stop' : 'Start'}
-              </ThemedText>
-            </Pressable>
-          </View>
-        </ThemedView>
-      ) : null}
-
-      {simulationEnabled ? (
-        <MessageCard message="SIMULATED DATA — not produced by physical sensors and not saved to Firebase." tone="warning" />
       ) : null}
 
       <ThemedView type="panel" style={[styles.aquariumHero, { borderColor: theme.border }]}>
@@ -253,11 +212,11 @@ function UserDashboard({
           <Metric label="Water level" value={formatWaterLevel(displayedTelemetry?.waterLevelPercent)} />
           <Metric label="TDS" value={displayedTelemetry?.tdsReadingValid === false ? 'Invalid reading' : formatReading(displayedTelemetry?.tdsPpm, ' ppm', 0)} />
           <Metric label="pH" value={formatReading(displayedTelemetry?.ph, '', 2)} />
-          <Metric label="Turbidity" value={formatReading(displayedTelemetry?.turbidity, ' NTU', 1)} />
+          <Metric label="Turbidity" value={displayedTelemetry?.turbidityState === 'Clear' || displayedTelemetry?.turbidityState === 'Cloudy' ? displayedTelemetry.turbidityState : formatReading(displayedTelemetry?.turbidity, ' NTU', 1)} />
         </View>
       </ThemedView>
 
-      {telemetryError && !simulationEnabled ? <MessageCard message={telemetryError} tone="warning" /> : null}
+      {telemetryError ? <MessageCard message={telemetryError} tone="warning" /> : null}
 
       <Section title={display.isLastKnown ? 'Last-known system status (not live)' : 'System status'}>
         <StatusRow label="Power" value={displayedTelemetry?.powerStatus || 'Not available'} />
@@ -393,11 +352,6 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
   statusValue: { flex: 1, textAlign: 'right' },
   messageCard: { borderWidth: 1, borderRadius: 14, padding: Spacing.three, backgroundColor: 'rgba(15, 23, 42, 0.78)' },
-  simulatorPanel: { borderWidth: 1, borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
-  simulatorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  simulatorChoice: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
-  simulatorToggle: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
-  simulatorToggleText: { color: '#ffffff' },
   assessmentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   disabled: { opacity: 0.45 },
 });

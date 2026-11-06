@@ -21,6 +21,7 @@ export function useMobileData(subscribeToTelemetry = true) {
   const [directory, setDirectory] = useState<AquariumDirectoryEntry[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [telemetry, setTelemetry] = useState<Record<string, DeviceTelemetry | null>>({});
+  const [telemetryReceivedAt, setTelemetryReceivedAt] = useState(() => Date.now());
   const [telemetryErrors, setTelemetryErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -96,6 +97,7 @@ export function useMobileData(subscribeToTelemetry = true) {
       subscribeToAquariumTelemetry(
         aquarium.id,
         (value) => {
+          setTelemetryReceivedAt(Date.now());
           setTelemetry((current) => ({ ...current, [aquarium.id]: value }));
           setTelemetryErrors((current) => {
             const next = { ...current };
@@ -130,6 +132,7 @@ export function useMobileData(subscribeToTelemetry = true) {
     profile,
     refreshing,
     telemetry,
+    telemetryReceivedAt,
     telemetryErrors,
     users,
     refresh: () => load(true),

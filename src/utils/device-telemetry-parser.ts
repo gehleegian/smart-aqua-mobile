@@ -17,6 +17,9 @@ export function mapTelemetry(value: unknown): DeviceTelemetry | null {
     tdsReadingValid: typeof data.tdsReadingValid === 'boolean' ? data.tdsReadingValid : undefined,
     ph: readTelemetryNumber(data.ph),
     turbidity: readTelemetryNumber(data.turbidity),
+    turbidityState: data.turbidityState === 'Clear' || data.turbidityState === 'Cloudy' || data.turbidityState === 'Unknown'
+      ? data.turbidityState : undefined,
+    lightState: data.lightState === 'On' || data.lightState === 'Off' ? data.lightState : undefined,
     filterState:
       data.filterState === 'Active' || data.filterState === 'Inactive'
         ? data.filterState

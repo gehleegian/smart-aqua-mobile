@@ -2,10 +2,27 @@ import type {
   Aquarium,
   AutomationSettings,
   DeviceControlProfile,
+  DeviceTelemetry,
   ManualSystemStatus,
   SystemField,
   SystemMode,
 } from '@/types/domain';
+import { getTelemetryFreshness } from './monitoringAssessmentCore.ts';
+
+export function getReportedManualStatus(
+  fallback: ManualSystemStatus,
+  telemetry: DeviceTelemetry | null | undefined,
+  now = Date.now()
+): ManualSystemStatus {
+  if (!telemetry || getTelemetryFreshness(telemetry, now) !== 'live') return { ...fallback };
+  return {
+    ...fallback,
+    light: telemetry.lightState === 'On' || telemetry.lightState === 'Off'
+      ? telemetry.lightState : fallback.light,
+    filter: telemetry.filterState === 'Active' || telemetry.filterState === 'Inactive'
+      ? telemetry.filterState : fallback.filter,
+  };
+}
 
 export const defaultAutomationSettings: AutomationSettings = {
   enabled: true,
@@ -20,7 +37,7 @@ export const manualActionTiming: Record<
   SystemField,
   { activeMs: number; cooldownMs: number }
 > = {
-  feeder: { activeMs: 10_000, cooldownMs: 20_000 },
+  feeder: { activeMs: 10_000, cooldownMs: 5_000 },
   light: { activeMs: 2_000, cooldownMs: 5_000 },
   filter: { activeMs: 3_000, cooldownMs: 10_000 },
 };
@@ -62,6 +79,9 @@ export function prepareAutomationSettings(draft: AutomationSettings):
 
   if (allTimes.some((time) => !timePattern.test(time))) {
     return { settings: null, error: 'Enter every time in 24-hour HH:MM format.' };
+  }
+  if (draft.lightOnTime === draft.lightOffTime) {
+    return { settings: null, error: 'Light On and Light Off must be different times.' };
   }
 
   if (!Number.isFinite(runtimeHours) || runtimeHours < 1 || runtimeHours > 24) {

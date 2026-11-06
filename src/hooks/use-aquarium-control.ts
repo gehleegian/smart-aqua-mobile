@@ -6,11 +6,13 @@ import {
   saveAutomationSettings,
   saveManualSystemStatus,
   subscribeToControlProfile,
+  subscribeToAquariumTelemetry,
   syncDeviceControlProfile,
 } from '@/services/firebase-service';
 import type {
   Aquarium,
   AutomationSettings,
+  DeviceTelemetry,
   ManualSystemStatus,
   SystemField,
   SystemMode,
@@ -19,6 +21,7 @@ import {
   buildDeviceControlProfile,
   getAutomationSettings,
   getManualSystemStatus,
+  getReportedManualStatus,
   manualActionTiming,
   prepareAutomationSettings,
 } from '@/utils/aquarium-control';
@@ -33,6 +36,11 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
   const [error, setError] = useState('');
   const [locks, setLocks] = useState<Partial<Record<SystemField, ActionLock>>>({});
   const [now, setNow] = useState(() => Date.now());
+  const [reportedTelemetry, setReportedTelemetry] = useState<DeviceTelemetry | null>(null);
+  const effectiveManualStatus = useMemo(
+    () => getReportedManualStatus(manualStatus, reportedTelemetry, now),
+    [manualStatus, reportedTelemetry, now]
+  );
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -53,14 +61,14 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
   }, [aquarium.id]);
 
   useEffect(() => {
-    const hasActiveLock = Object.values(locks).some(
-      (lock) => lock && lock.cooldownUntil > now
-    );
-    if (!hasActiveLock) return undefined;
-
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [locks, now]);
+  }, []);
+
+  useEffect(() => subscribeToAquariumTelemetry(aquarium.id, setReportedTelemetry, (message) => {
+    setReportedTelemetry(null);
+    setError(message);
+  }), [aquarium.id]);
 
   const syncProfile = useCallback(
     async (
@@ -84,7 +92,7 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
     setMode(nextMode);
 
     try {
-      await syncProfile(nextMode, settings, manualStatus);
+      await syncProfile(nextMode, settings, effectiveManualStatus);
     } catch (nextError) {
       setMode(previousMode);
       setError(getFirebaseErrorMessage(nextError, 'Unable to change control mode.'));
@@ -94,6 +102,13 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
   };
 
   const updateAutomation = async (nextSettings: AutomationSettings) => {
+    if (nextSettings.enabled) {
+      const prepared = prepareAutomationSettings(nextSettings);
+      if (!prepared.settings) {
+        setError(prepared.error);
+        return false;
+      }
+    }
     const previousSettings = settings;
     setBusyKey('automation');
     setError('');
@@ -101,7 +116,7 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
 
     try {
       await saveAutomationSettings(aquarium.id, nextSettings);
-      await syncProfile(mode, nextSettings, manualStatus);
+      await syncProfile(mode, nextSettings, effectiveManualStatus);
       onChanged();
       return true;
     } catch (nextError) {
@@ -158,17 +173,17 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
 
   const runManualAction = async (field: SystemField) => {
     const lock = locks[field];
-    if (mode !== 'manual' || busyKey || (lock && lock.cooldownUntil > now)) return;
+    if (busyKey || (lock && lock.cooldownUntil > now)) return;
 
     const previousStatus = manualStatus;
     const nextStatus: ManualSystemStatus =
       field === 'feeder'
-        ? { ...manualStatus, feeder: 'Active' }
+        ? { ...effectiveManualStatus, feeder: 'Active' }
         : field === 'light'
-          ? { ...manualStatus, light: manualStatus.light === 'On' ? 'Off' : 'On' }
+          ? { ...effectiveManualStatus, light: effectiveManualStatus.light === 'On' ? 'Off' : 'On' }
           : {
-              ...manualStatus,
-              filter: manualStatus.filter === 'Active' ? 'Inactive' : 'Active',
+              ...effectiveManualStatus,
+              filter: effectiveManualStatus.filter === 'Active' ? 'Inactive' : 'Active',
             };
 
     setBusyKey(field);
@@ -225,22 +240,19 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
         const seconds = Math.max(1, Math.ceil((lock.cooldownUntil - now) / 1000));
         return { status: `Cooling down (${seconds}s)`, label: 'Please wait', disabled: true };
       }
-      if (mode !== 'manual') {
-        return { status: 'Managed by automation mode', label: 'Switch to Manual', disabled: true };
-      }
       if (field === 'feeder') {
         return { status: 'Ready for one feeding cycle', label: 'Feed Now', disabled: Boolean(busyKey) };
       }
       if (field === 'light') {
         return {
-          status: `Light is ${manualStatus.light}`,
-          label: manualStatus.light === 'On' ? 'Turn Off' : 'Turn On',
+          status: `Light is ${effectiveManualStatus.light}`,
+          label: effectiveManualStatus.light === 'On' ? 'Turn Off' : 'Turn On',
           disabled: Boolean(busyKey),
         };
       }
       return {
-        status: `Filter is ${manualStatus.filter}`,
-        label: manualStatus.filter === 'Active' ? 'Stop' : 'Start',
+        status: `Filter is ${effectiveManualStatus.filter}`,
+        label: effectiveManualStatus.filter === 'Active' ? 'Stop' : 'Start',
         disabled: Boolean(busyKey),
       };
     };
@@ -250,14 +262,14 @@ export function useAquariumControl(aquarium: Aquarium, onChanged: () => void) {
       light: makeDisplay('light'),
       filter: makeDisplay('filter'),
     };
-  }, [busyKey, locks, manualStatus, mode, now]);
+  }, [busyKey, locks, effectiveManualStatus, now]);
 
   return {
     actionDisplays,
     busy: Boolean(busyKey),
     changeMode,
     error,
-    manualStatus,
+    manualStatus: effectiveManualStatus,
     mode,
     runManualAction,
     saveSchedule,
