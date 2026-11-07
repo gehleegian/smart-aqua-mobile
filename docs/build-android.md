@@ -1,6 +1,6 @@
 # Android build (defense)
 
-The build is a local Gradle **release** APK with the JS bundle embedded. It needs no EAS account and is never published to a store. The APK is signed with the Expo template's debug key, which is fine for installing on the defense phone or emulator but not for a store upload.
+The build is a local Gradle **release** APK with the JS bundle embedded. It needs no EAS account and is never published to a store. **Emulator** APKs are signed with the Expo template's debug key. The **production** APK is signed with the team's release keystore, which lives outside git (§2a); `scripts/build-apk.mjs production` refuses to build without it.
 
 ## 0. One-time tools (macOS, Apple Silicon)
 
@@ -39,17 +39,56 @@ adb install -r dist/smartaqua-pro-emulator.apk
 - `scripts/build-apk.mjs` refuses any project id that is not `demo-*`. This build can never reach the live `practice-smartaqua` project.
 - Cleartext HTTP is enabled only in emulator builds, because the emulators are plain HTTP.
 
-## 2. Production APK (live project; only when the team decides)
+## 2. Production APK (live project)
 
-1. Fill in a local `.env` from `.env.example` with the **public** Firebase web config of the project.
-2. For push, download the Android app's `google-services.json` from the Firebase console and either put it at `secrets/google-services.json` (gitignored) or point to it with `GOOGLE_SERVICES_JSON=/path/to/google-services.json`. Register the package name as `com.smartaqua.pro`.
-3. Build:
+### 2a. Release keystore (once, kept outside git)
+
+The keystore, its passwords and `google-services.json` live in `~/.smartaqua-keys/`, never in either repo. `plugins/with-release-signing.js` makes Gradle read them from the environment at build time; without `SMARTAQUA_RELEASE_STORE_FILE` a release build falls back to the debug key, and `build-apk.mjs production` stops instead.
 
 ```bash
-node scripts/build-apk.mjs production        # → dist/smartaqua-pro-production.apk
+mkdir -p ~/.smartaqua-keys && chmod 700 ~/.smartaqua-keys
+# Prompts for the passwords (use a password manager); 25-year validity.
+keytool -genkeypair -v -storetype PKCS12 -keystore ~/.smartaqua-keys/smartaqua-release.jks \
+  -alias smartaqua-release -keyalg RSA -keysize 4096 -validity 9125 \
+  -dname "CN=SmartAqua Pro, O=Davao del Norte State College, C=PH"
+chmod 600 ~/.smartaqua-keys/smartaqua-release.jks
 ```
 
-Without `google-services.json` the app still builds and runs, but "Turn on alerts" explains that push is not configured.
+`~/.smartaqua-keys/release-signing.env` (chmod 600, never committed, never pasted into chat or logs):
+
+```bash
+export SMARTAQUA_RELEASE_STORE_FILE="$HOME/.smartaqua-keys/smartaqua-release.jks"
+export SMARTAQUA_RELEASE_KEY_ALIAS=smartaqua-release
+export SMARTAQUA_RELEASE_STORE_PASSWORD=...   # PKCS12: the key password is the same value
+export SMARTAQUA_RELEASE_KEY_PASSWORD=...
+export GOOGLE_SERVICES_JSON="$HOME/.smartaqua-keys/google-services.json"
+```
+
+**Back up the keystore and both passwords** (e.g. an encrypted password-manager attachment). A lost keystore means an installed app can never be updated in place: every phone would have to uninstall it (and lose its local state) to install a build signed with a new key.
+
+### 2b. Build
+
+1. Fill in a local `.env` from `.env.example` with the **public** Firebase web config of the project (the same values as the web app's `NEXT_PUBLIC_FIREBASE_*`), and `EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION=asia-southeast1`.
+2. For push, download the Android app's `google-services.json` from the Firebase console (package `com.smartaqua.pro`) to `~/.smartaqua-keys/google-services.json`; `GOOGLE_SERVICES_JSON` points to it. (`secrets/google-services.json`, gitignored, also works.) Without it the app still builds and runs, but "Turn on alerts" explains that push is not configured.
+3. Build and check the signature:
+
+```bash
+source ~/.smartaqua-keys/release-signing.env
+node scripts/build-apk.mjs production        # → dist/smartaqua-pro-production.apk
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/smartaqua-pro-production.apk | grep -E "DN|SHA-256"
+```
+
+The certificate DN must be `CN=SmartAqua Pro, …`, not `CN=Android Debug`. The SHA-256 fingerprint is public (it is not a secret) and is what to register in the Firebase console if a feature ever needs it.
+
+Upgrading a phone that has a **debug-signed** build installed: Android refuses to install over it (signature mismatch). Uninstall the old app first (`adb uninstall com.smartaqua.pro`), then `adb install dist/smartaqua-pro-production.apk`.
+
+### 2c. Handover (Gian or another teammate building the APK)
+
+1. Get the keystore file and its `release-signing.env` from the keystore owner over a private channel (password manager share, or in person on a USB drive). Never by email, chat, the repo or a shared drive folder.
+2. Put both in `~/.smartaqua-keys/` on your machine, `chmod 700 ~/.smartaqua-keys` and `chmod 600` the files, and fix the paths in `release-signing.env` to your home directory.
+3. Download `google-services.json` from the Firebase console yourself (you need project access) to `~/.smartaqua-keys/`.
+4. Build with §2b and check that `apksigner` shows the same SHA-256 fingerprint the keystore owner gives you. A different fingerprint means a different key: stop, do not distribute that APK.
+5. Do not generate a new keystore: it would make your APK unable to update the installed app.
 
 ## 3. Development build (live reload)
 

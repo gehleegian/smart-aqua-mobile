@@ -6,8 +6,8 @@
 //   add --skip-prebuild to reuse android/ after JS-only changes
 //
 // EXPO_PUBLIC_* values are inlined into the JS bundle at build time, so the
-// target is chosen here. The APK is signed with the template's debug key: fine
-// for installing on the defense phone/emulator, NOT for a store upload.
+// target is chosen here. Emulator APKs use the template debug key; production
+// APKs must be signed with the release keystore (SMARTAQUA_RELEASE_*, outside git).
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
@@ -40,6 +40,22 @@ if (target === 'emulator') {
 } else {
   env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS = 'false';
   env.EXPO_PUBLIC_MFA_TOTP_MOCK = 'false';
+  // A production APK is never signed with the debug key (plugins/with-release-signing.js).
+  const signing = ['SMARTAQUA_RELEASE_STORE_FILE', 'SMARTAQUA_RELEASE_STORE_PASSWORD', 'SMARTAQUA_RELEASE_KEY_ALIAS', 'SMARTAQUA_RELEASE_KEY_PASSWORD'];
+  const missing = signing.filter((name) => !process.env[name]);
+  if (missing.length) {
+    console.error(`Production build needs the release keystore. Missing: ${missing.join(', ')} (docs/build-android.md §2).`);
+    process.exit(1);
+  }
+  const storeFile = process.env.SMARTAQUA_RELEASE_STORE_FILE;
+  if (!path.isAbsolute(storeFile) || !existsSync(storeFile)) {
+    console.error('SMARTAQUA_RELEASE_STORE_FILE must be an absolute path to an existing keystore outside the repo.');
+    process.exit(1);
+  }
+  if (path.resolve(storeFile).startsWith(root + path.sep)) {
+    console.error('The release keystore must live outside the repo (e.g. ~/.smartaqua-keys/).');
+    process.exit(1);
+  }
 }
 
 const run = (command, args, cwd = root) => execFileSync(command, args, { cwd, env, stdio: 'inherit' });
