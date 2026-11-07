@@ -33,6 +33,14 @@ export type Aquarium = {
   name: string;
   ownerId: string;
   ownerName: string;
+  /** Organization (Sprint 3 access model). Missing only on pre-org legacy tanks. */
+  orgId?: string;
+  caretakerIds?: string[];
+  /** 'setup' right after claimDevice until the owner finishes the setup wizard. */
+  status?: 'setup' | 'active';
+  deviceId?: string;
+  speciesId?: string;
+  filterCapacity?: string;
   species: string[];
   bioload?: 'low' | 'medium' | 'high';
   tankType?: string;
@@ -120,6 +128,25 @@ export type DeviceCommandType =
   | 'feed_now'
   | 'set_filter_state'
   | 'set_light_state';
+
+/** RTDB devices/{aquariumId}/commands/latest. */
+export type DeviceCommand = {
+  aquariumId: string;
+  commandId: string;
+  type: DeviceCommandType | 'sync_control';
+  requestedAt: number;
+  requestedBy?: string;
+  state?: string;
+  durationMs?: number;
+};
+
+/** RTDB devices/{aquariumId}/commandAck/latest, written only by the bound device. */
+export type DeviceCommandAck = {
+  commandId: string;
+  status: 'done' | 'failed';
+  executedAt: number;
+  error?: string;
+};
 
 export type AquariumDirectoryEntry = Pick<
   Aquarium,
