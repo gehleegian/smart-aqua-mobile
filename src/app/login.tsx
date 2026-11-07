@@ -138,7 +138,7 @@ export default function LoginScreen() {
           </ThemedView>
 
           <Pressable onPress={() => router.replace('/')}>
-            <ThemedText type="small" themeColor="textSecondary">Back to landing page</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">Back</ThemedText>
           </Pressable>
         </View>
       </ScrollView>
