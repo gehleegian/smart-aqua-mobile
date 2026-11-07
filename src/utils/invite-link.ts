@@ -9,8 +9,9 @@ export function inviteBaseUrl() {
 
 export function inviteLinks(path: string, token: string, base = inviteBaseUrl()) {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const origin = base.replace(/\/+$/, '');
   return {
-    https: base ? `${base}${normalizedPath}` : normalizedPath,
+    https: origin ? `${origin}${normalizedPath}` : normalizedPath,
     app: `smartaqua://invite/${encodeURIComponent(token)}`,
   };
 }
