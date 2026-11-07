@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { formatWaterLevel } from '@/utils/monitoringAssessmentCore';
+import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -142,6 +143,9 @@ function UserDashboard({
   onSelect: (id: string) => void;
 }) {
   const theme = useTheme();
+  const ruleConfig = useRuleConfig();
+  const engineStates = useAquariumEngineStates(selectedAquarium ? [selectedAquarium.id] : []);
+  const engineState = selectedAquarium ? engineStates[selectedAquarium.id] ?? null : null;
   const [assessmentNow, setAssessmentNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setAssessmentNow(Date.now()), 1000);
@@ -154,9 +158,9 @@ function UserDashboard({
   const telemetrySource = display.source;
   const conditionAssessment = useMemo(
     () => selectedAquarium
-      ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, receivedNow)
+      ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, receivedNow, ruleConfig, engineState)
       : null,
-    [displayedTelemetry, selectedAquarium, telemetrySource, receivedNow]
+    [displayedTelemetry, selectedAquarium, telemetrySource, receivedNow, ruleConfig, engineState]
   );
 
   if (!selectedAquarium) {

@@ -141,23 +141,31 @@ export type AquariumDirectoryEntry = Pick<
   | 'createdAt'
 >;
 
+// RTDB devices/{aquariumId}/telemetry (docs/device-contract.md in the web repo).
 export type DeviceTelemetry = {
   lightState?: 'On' | 'Off';
-  temperatureC?: number;
+  temperatureC: number;
   temperatureReadingValid?: boolean;
-  waterLevelPercent?: number;
+  waterLevelPercent: number;
   waterPresent?: boolean;
   tdsPpm?: number;
   tdsPercent?: number;
   tdsReadingValid?: boolean;
   ph?: number;
+  phReadingValid?: boolean;
   turbidity?: number;
+  turbidityReadingValid?: boolean;
+  /** Categorical turbidity from a digital module; never converted to NTU. */
   turbidityState?: 'Clear' | 'Cloudy' | 'Unknown';
+  /** Allowed by the RTDB rules but out of scope (no ammonia sensor). */
+  ammoniaPpm?: number;
   filterState?: 'Active' | 'Inactive';
   equipmentStatus?: 'Normal' | 'Warning' | 'Fault' | 'Unknown';
   powerStatus?: 'Online' | 'Offline' | 'Power Interruption' | 'Unknown';
-  online?: boolean;
-  updatedAt?: number;
+  mainsPresent?: boolean;
+  online: boolean;
+  /** Epoch ms. */
+  updatedAt: number;
 };
 
 export type {

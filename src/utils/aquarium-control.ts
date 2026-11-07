@@ -7,14 +7,14 @@ import type {
   SystemField,
   SystemMode,
 } from '@/types/domain';
-import { getTelemetryFreshness } from './monitoringAssessmentCore.ts';
+import { getDeviceTelemetryState } from './device-telemetry.ts';
 
 export function getReportedManualStatus(
   fallback: ManualSystemStatus,
   telemetry: DeviceTelemetry | null | undefined,
   now = Date.now()
 ): ManualSystemStatus {
-  if (!telemetry || getTelemetryFreshness(telemetry, now) !== 'live') return { ...fallback };
+  if (!telemetry || getDeviceTelemetryState(telemetry, now) !== 'live') return { ...fallback };
   return {
     ...fallback,
     light: telemetry.lightState === 'On' || telemetry.lightState === 'Off'
