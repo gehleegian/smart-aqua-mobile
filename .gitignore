@@ -46,3 +46,11 @@ example
 .env.*
 !.env.example
 .vscode/
+
+# Firebase native config: never committed. Point GOOGLE_SERVICES_JSON at it,
+# or put it in secrets/ (see docs/build-android.md).
+secrets/
+google-services.json
+GoogleService-Info.plist
+*.apk
+*.aab
