@@ -1,5 +1,6 @@
 import type { Aquarium, AquariumConditionAssessment, DeviceTelemetry, SimulationScenario } from '@/types/domain';
 import { assessAquariumCondition, getTelemetryFreshness } from './monitoringAssessmentCore.ts';
+import { resolveWaterLevel } from './waterLevelProfile.ts';
 
 export function getTelemetryDisplay(
   telemetry: DeviceTelemetry | null | undefined,
@@ -80,7 +81,9 @@ export function assessTelemetry(
   const fresh = getTelemetryFreshness(telemetry, now) === 'live';
   const validRequiredFields = telemetry &&
     typeof telemetry.temperatureC === 'number' && Number.isFinite(telemetry.temperatureC) &&
-    typeof telemetry.waterLevelPercent === 'number' && Number.isFinite(telemetry.waterLevelPercent);
+    (telemetry.waterLevelReadingValid === false ||
+      (typeof telemetry.waterLevelPercent === 'number' && Number.isFinite(telemetry.waterLevelPercent)));
+  const level = resolveWaterLevel(aquarium, telemetry ?? {});
   const available = source !== 'unavailable' && validRequiredFields && (source === 'simulated' || fresh);
   return assessAquariumCondition({
     profile: aquarium,
@@ -91,7 +94,7 @@ export function assessTelemetry(
       temperatureValid: telemetry.temperatureReadingValid !== false && telemetry.waterPresent !== false,
       waterLevelPercent: telemetry.waterLevelPercent ?? null,
       // Water absence is a level observation, not an invalid level measurement.
-      waterLevelValid: true,
+      waterLevelValid: level.valid,
       tdsPpm: telemetry.tdsReadingValid === false ? null : telemetry.tdsPpm ?? null,
       tdsPurityPercent: telemetry.tdsPercent ?? null,
       tdsValid: telemetry.tdsReadingValid !== false,

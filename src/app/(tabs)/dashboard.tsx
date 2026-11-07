@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
 import { formatWaterLevel } from '@/utils/monitoringAssessmentCore';
+import { resolveWaterLevel } from '@/utils/waterLevelProfile';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -151,13 +152,11 @@ function UserDashboard({
   const receivedNow = Math.max(assessmentNow, telemetryReceivedAt);
   const display = getTelemetryDisplay(telemetry, null, receivedNow);
   const displayedTelemetry = display.telemetry;
+  const level = resolveWaterLevel(selectedAquarium ?? undefined, displayedTelemetry ?? {});
   const telemetrySource = display.source;
-  const conditionAssessment = useMemo(
-    () => selectedAquarium
-      ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, receivedNow)
-      : null,
-    [displayedTelemetry, selectedAquarium, telemetrySource, receivedNow]
-  );
+  const conditionAssessment = selectedAquarium
+    ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, receivedNow)
+    : null;
 
   if (!selectedAquarium) {
     return (
@@ -209,13 +208,14 @@ function UserDashboard({
         ) : null}
         <View style={styles.metricGrid}>
           <Metric label="Temperature" value={displayedTelemetry?.temperatureReadingValid === false || displayedTelemetry?.waterPresent === false ? 'Invalid reading' : formatReading(displayedTelemetry?.temperatureC, ' C')} />
-          <Metric label="Water level" value={formatWaterLevel(displayedTelemetry?.waterLevelPercent)} />
+          <Metric label="Water level" value={formatWaterLevel(displayedTelemetry?.waterLevelPercent, level.valid)} />
           <Metric label="TDS" value={displayedTelemetry?.tdsReadingValid === false ? 'Invalid reading' : formatReading(displayedTelemetry?.tdsPpm, ' ppm', 0)} />
           <Metric label="pH" value={formatReading(displayedTelemetry?.ph, '', 2)} />
           <Metric label="Turbidity" value={displayedTelemetry?.turbidityState === 'Clear' || displayedTelemetry?.turbidityState === 'Cloudy' ? displayedTelemetry.turbidityState : formatReading(displayedTelemetry?.turbidity, ' NTU', 1)} />
         </View>
       </ThemedView>
 
+      {displayedTelemetry && !level.valid ? <MessageCard message={level.message} tone="warning" /> : null}
       {telemetryError ? <MessageCard message={telemetryError} tone="warning" /> : null}
 
       <Section title={display.isLastKnown ? 'Last-known system status (not live)' : 'System status'}>

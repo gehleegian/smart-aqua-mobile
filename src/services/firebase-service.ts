@@ -8,7 +8,8 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { onValue, ref, set } from 'firebase/database';
+import { onValue, ref, set, get, update } from 'firebase/database';
+import { getWaterLevelControl, type LevelProfileInput } from '../utils/waterLevelProfile.ts';
 import {
   collection,
   doc,
@@ -530,6 +531,10 @@ export async function updateAquariumProfile(
     buildDirectoryDocument(nextData, updatedAt)
   );
   await batch.commit();
+  if (data.deviceId === 'SAQ-7K3M-9R2X') {
+    try { await syncWaterLevelProfile(aquariumId); }
+    catch { throw new Error('Aquarium profile saved, but water-level device synchronization failed. Reopen and save the profile to retry.'); }
+  }
   return mapAquarium(aquariumId, nextData);
 }
 
@@ -637,8 +642,19 @@ export async function syncDeviceControlProfile(
   profile: DeviceControlProfile
 ) {
   if (!rtdb) throw new Error('Realtime Database is unavailable.');
-  await requireOwnedAquariumForControl(aquariumId);
-  await set(ref(rtdb, `devices/${aquariumId}/control`), profile);
+  const { data } = await requireOwnedAquariumForControl(aquariumId);
+  await set(ref(rtdb, `devices/${aquariumId}/control`), {
+    ...profile, waterLevelProfile: getWaterLevelControl(data as LevelProfileInput),
+  });
+}
+
+async function syncWaterLevelProfile(aquariumId: string) {
+  if (!rtdb) return;
+  const { data } = await requireOwnedAquariumForControl(aquariumId);
+  if (data.deviceId !== 'SAQ-7K3M-9R2X') return;
+  const control = ref(rtdb, `devices/${aquariumId}/control`);
+  if (!(await get(control)).exists()) return;
+  await update(control, { waterLevelProfile: getWaterLevelControl(data as LevelProfileInput) });
 }
 
 export async function publishDeviceCommand(options: {

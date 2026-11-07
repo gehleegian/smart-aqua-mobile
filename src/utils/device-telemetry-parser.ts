@@ -11,6 +11,8 @@ export function mapTelemetry(value: unknown): DeviceTelemetry | null {
         ? data.temperatureReadingValid
         : undefined,
     waterLevelPercent: readTelemetryNumber(data.waterLevelPercent),
+    waterLevelReadingValid: typeof data.waterLevelReadingValid === 'boolean' ? data.waterLevelReadingValid : undefined,
+    waterLevelTargetHeightCm: readTelemetryNumber(data.waterLevelTargetHeightCm),
     waterPresent: typeof data.waterPresent === 'boolean' ? data.waterPresent : undefined,
     tdsPpm: readTelemetryNumber(data.tdsPpm),
     tdsPercent: readTelemetryNumber(data.tdsPercent ?? data.waterQualityPercent),
