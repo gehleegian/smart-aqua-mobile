@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { mapTelemetry } from '@/utils/device-telemetry-parser';
+import { setDeviceTelemetryClockOffsetMs } from '@/utils/device-telemetry';
 import { getActiveMembership } from '@/services/org-context';
 
 import { auth, db, firebaseConfigurationError, functions, rtdb } from '@/firebase';
@@ -716,6 +717,33 @@ export function subscribeToControlProfile(
 
 
 
+// New firmware stamps telemetry with the RTDB server time. Phone clocks drift,
+// so freshness is judged on server time (same as the web's deviceService).
+let serverTimeOffsetUnsubscribe: (() => void) | null = null;
+let serverTimeOffsetSubscribers = 0;
+
+function retainServerTimeOffset() {
+  if (!rtdb) return () => undefined;
+  serverTimeOffsetSubscribers += 1;
+  if (!serverTimeOffsetUnsubscribe) {
+    serverTimeOffsetUnsubscribe = onValue(
+      ref(rtdb, '.info/serverTimeOffset'),
+      (snapshot) => setDeviceTelemetryClockOffsetMs(Number(snapshot.val() || 0)),
+      () => setDeviceTelemetryClockOffsetMs(0)
+    );
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    serverTimeOffsetSubscribers = Math.max(0, serverTimeOffsetSubscribers - 1);
+    if (serverTimeOffsetSubscribers === 0 && serverTimeOffsetUnsubscribe) {
+      serverTimeOffsetUnsubscribe();
+      serverTimeOffsetUnsubscribe = null;
+    }
+  };
+}
+
 export function subscribeToAquariumTelemetry(
   aquariumId: string,
   onData: (telemetry: DeviceTelemetry | null) => void,
@@ -728,6 +756,7 @@ export function subscribeToAquariumTelemetry(
 
   let cancelled = false;
   let unsubscribe: (() => void) | undefined;
+  const releaseOffset = retainServerTimeOffset();
 
   void (async () => {
     const current = auth.currentUser;
@@ -751,6 +780,7 @@ export function subscribeToAquariumTelemetry(
   return () => {
     cancelled = true;
     unsubscribe?.();
+    releaseOffset();
   };
 }
 
