@@ -1,14 +1,18 @@
 {
   "expo": {
-    "name": "smart-aqua-mobile",
+    "name": "SmartAqua Pro",
     "slug": "smart-aqua-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "smartaquamobile",
-    "userInterfaceStyle": "automatic",
+    "scheme": [
+      "smartaqua",
+      "smartaquamobile"
+    ],
+    "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.smartaqua.pro"
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +21,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.smartaqua.pro"
     },
     "web": {
       "output": "static",
@@ -32,6 +37,33 @@
           "android": {
             "image": "./assets/images/splash-icon.png",
             "imageWidth": 76
+          }
+        }
+      ],
+      "expo-font",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser",
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "SmartAqua Pro uses the camera only to scan the QR label on your device.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#22d3ee"
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
           }
         }
       ]

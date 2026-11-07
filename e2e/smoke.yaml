@@ -1,0 +1,36 @@
+# Maestro smoke flow (NOT RUN in CI yet: Maestro is not installed in this repo).
+# Against `npm run demo` in the web repo and the emulator APK:
+#   maestro test -e PASSWORD='<demo password from the web repo docs/demo.md>' e2e/smoke.yaml
+# sign in -> tank -> recommendation Applied -> log maintenance
+appId: com.smartaqua.pro
+---
+- launchApp:
+    clearState: true
+- tapOn: "Log In"
+- tapOn:
+    id: "login-email"
+- inputText: "owner-a@demo.smartaqua.test"
+- tapOn:
+    id: "login-password"
+- inputText: ${PASSWORD}
+- tapOn:
+    id: "login-submit"
+- extendedWaitUntil:
+    visible: "Davao Pet Shop"
+    timeout: 20000
+- tapOn:
+    id: "tank-Display Tank B"
+- extendedWaitUntil:
+    visible: "Recommendations"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "recommendation-applied"
+- tapOn:
+    id: "recommendation-applied"
+- assertVisible: "Log maintenance"
+- tapOn:
+    id: "maintenance-submit"
+- extendedWaitUntil:
+    visible: "Maintenance logged and the recommendation marked applied."
+    timeout: 20000

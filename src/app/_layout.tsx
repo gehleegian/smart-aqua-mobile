@@ -1,24 +1,29 @@
-import { DarkTheme, ThemeProvider } from 'expo-router';
-import { Stack } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { ImageBackground, StyleSheet, View } from 'react-native';
+
+import { AppBootstrap } from '@/components/app-bootstrap';
+import { AuthProvider } from '@/context/auth-context';
 
 export default function RootLayout() {
   return (
-    <ThemeProvider value={DarkTheme}>
-      <ImageBackground
-        source={require('@/assets/images/aquarium-hero.jpg')}
-        style={styles.background}
-        imageStyle={styles.image}>
-        <View style={styles.overlay} />
-        <View style={styles.tint} />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: 'transparent' },
-          }}
-        />
-      </ImageBackground>
-    </ThemeProvider>
+    <AuthProvider>
+      <ThemeProvider value={DarkTheme}>
+        <ImageBackground
+          source={require('@/assets/images/aquarium-hero.jpg')}
+          style={styles.background}
+          imageStyle={styles.image}>
+          <View style={styles.overlay} />
+          <View style={styles.tint} />
+          <AppBootstrap />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: 'transparent' },
+            }}
+          />
+        </ImageBackground>
+      </ThemeProvider>
+    </AuthProvider>
   );
 }
 

@@ -1,56 +1,72 @@
-# Welcome to your Expo app 👋
+# SmartAqua Pro Mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+This is the mobile app for SmartAqua Pro, built with Expo SDK 57, React Native 0.86 and expo-router. It is the owner and caretaker companion to the web dashboard in [`smart-aqua-pro-v1`](https://github.com/gehleegian/smart-aqua-pro-v1). Both apps use the same Firebase Authentication, Cloud Firestore collections, Realtime Database paths, organization model, Cloud Functions and **the same rule engine**.
 
-## Get started
+- `src/utils/monitoringAssessmentCore.ts` is a byte-identical copy of the web's core. Thresholds and IF-THEN rules are loaded from Firestore (`species`, `rules`), never bundled.
+- Classification and recommendations come from the server (the ingest function's `condition` summary and `recommendations`). The phone runs the same engine only as a fallback.
+- The app never generates or simulates sensor telemetry. Missing or invalid readings show as unavailable or "Sensor error".
 
-1. Install dependencies
+What the app does, compared feature by feature with the web, is in [`docs/parity.md`](docs/parity.md).
 
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Setup
 
 ```bash
-npm run reset-project
+npm ci
+cp .env.example .env     # only for builds against a real project; the emulator scripts don't need it
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Native modules (camera, FCM push, the dev client) need a **development build**, not Expo Go.
 
-### Other setup steps
+## Run against the web repo's emulators (recommended)
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+# 1. web repo: emulators + seeded demo org "Davao Pet Shop"
+cd ../smart-aqua-pro-v1 && npm run demo -- --mfa-mock
 
-## Learn more
+# 2. this repo: build and install the dev client on the Android emulator or phone
+npm run android:emulator
+#    or a standalone APK with the bundle embedded (no Metro):
+node scripts/build-apk.mjs emulator && adb install -r dist/smartaqua-pro-emulator.apk
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+- Android emulator → host is `10.0.2.2` (the default). On a physical phone, set `EMULATOR_HOST=<computer LAN IP>`.
+- The emulator scripts refuse any project that is not `demo-*`, so a dev build cannot write to the live project.
+- The demo accounts and password are in the web repo's `docs/demo.md` (emulator only).
+- `node scripts/emulator-simulate-ack.mjs <aquariumId> done` acknowledges the latest command, as the firmware will. This is emulator only.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Full build steps, including the production APK and `google-services.json`, are in [`docs/build-android.md`](docs/build-android.md).
 
-## Join the community
+## Environment variables (names only)
 
-Join our community of developers creating universal apps.
+| Name | Purpose |
+|---|---|
+| `EXPO_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_MEASUREMENT_ID`, `_DATABASE_URL` | Public Firebase web config (same values as the web app) |
+| `EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION` | Optional; default `us-central1` |
+| `EXPO_PUBLIC_USE_FIREBASE_EMULATORS` | `true` only for emulator builds (set by the scripts) |
+| `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` | Emulator host; default `10.0.2.2` on Android |
+| `EXPO_PUBLIC_MFA_TOTP_ENABLED` | Turns on TOTP enrollment against a real project (Identity Platform) |
+| `EXPO_PUBLIC_MFA_TOTP_MOCK` | Emulator-only TOTP mock (code `123456`) |
+| `EXPO_PUBLIC_INVITE_BASE_URL` | Web origin used in shared invite links (`https://…/invite/<token>`) |
+| `GOOGLE_SERVICES_JSON` | Build-time path to the Android `google-services.json` (never committed; `secrets/` also works) |
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Never commit `.env`, `google-services.json`, `GoogleService-Info.plist`, service accounts, keystores or tokens. `.gitignore` covers them.
+
+## Checks
+
+```bash
+npm run typecheck
+npm run lint
+npm test                                   # Jest: mobile-only logic
+cd ../smart-aqua-pro-v1 && npm run test:mobile-parity \
+  && node --experimental-strip-types --test tests/integration/monitoring-assessment-parity.test.mjs
+```
+
+## Roles
+
+- **Owner:** every tank of the organization; profile, thresholds and schedules; team and invites; device claiming.
+- **Caretaker:** only assigned tanks; monitoring, alerts, recommendations, device commands and maintenance logging; no profile, threshold or schedule editing. The Firestore and RTDB rules enforce this, not just the UI.
+- **Platform administrator:** a read-only account and aquarium directory. The rules editor and org admin are web-only.
+
+## Hardware
+
+Everything that depends on the ESP32 still needs physical verification: sensor accuracy, relay switching, command acknowledgements from real firmware, and power-interruption detection.

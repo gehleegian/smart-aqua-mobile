@@ -1,5 +1,6 @@
 import { ImageBackground, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
+import { useAuth } from '@/context/auth-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -9,7 +10,7 @@ import { useTheme } from '@/hooks/use-theme';
 const features = [
   {
     title: 'Real-time Monitoring',
-    desc: 'Track temperature, water level, water purity, and pH in one dashboard.',
+    desc: 'View validated temperature, water level, TDS, pH, turbidity, equipment, and power readings.',
   },
   {
     title: 'Alert & Notification',
@@ -23,14 +24,17 @@ const features = [
 
 const objectives = [
   'Monitor aquarium conditions in real time.',
-  'Support rule-based alerts and automation.',
-  'Manage aquariums from one mobile interface.',
-  'Support logs, records, and future device control.',
+  'Use the same Firebase accounts and ownership rules as the web app.',
+  'View only the aquarium profiles assigned to the signed-in owner.',
+  'Prepare a mobile foundation for alerts, logs, and device control.',
 ];
 
 export default function LandingScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const { user, emailAccessAllowed, loading } = useAuth();
+
+  if (!loading && user && emailAccessAllowed) return <Redirect href="/dashboard" />;
 
   return (
     <ScrollView style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -69,9 +73,9 @@ export default function LandingScreen() {
           </View>
 
           <View style={styles.heroStats}>
-            <Stat label="Aquariums" value="4" />
-            <Stat label="Sensors" value="5+" />
-            <Stat label="Roles" value="2" />
+            <Stat label="Accounts" value="Firebase" />
+            <Stat label="Data" value="Owner-only" />
+            <Stat label="Layout" value="Mobile" />
           </View>
         </View>
       </ImageBackground>
