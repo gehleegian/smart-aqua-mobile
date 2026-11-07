@@ -16,9 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { validateDeviceId } from '@/utils/device-claim';
 import {
-  createAquariumProfile,
   getFirebaseErrorMessage,
   updateAquariumProfile,
 } from '@/services/firebase-service';
@@ -52,8 +50,6 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [deviceId, setDeviceId] = useState('');
-  const [profileStep, setProfileStep] = useState(Boolean(aquarium));
 
   const calculation = useMemo(() => getAquariumProfileCalculation(form), [form]);
 
@@ -115,13 +111,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
   }
 
   async function save() {
-    if (saving) return;
-    if (!profileStep) {
-      const message = validateDeviceId(deviceId);
-      setError(message);
-      if (!message) setProfileStep(true);
-      return;
-    }
+    if (saving || !aquarium) return;
     const validationError = validateAquariumProfileForm(form);
     if (validationError) {
       setError(validationError);
@@ -132,13 +122,9 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
       setSaving(true);
       setError('');
       const payload = buildAquariumProfileWriteData(form);
-      if (aquarium) {
-        await updateAquariumProfile(aquarium.id, payload);
-        onSaved('Aquarium profile updated successfully.');
-      } else {
-        await createAquariumProfile(payload, { deviceId });
-        onSaved('Device linked and aquarium created. Waiting for live sensor readings.');
-      }
+      // Owner only (Firestore rules). New tanks are created by claimDevice and the setup wizard.
+      await updateAquariumProfile(aquarium.id, payload);
+      onSaved('Aquarium profile updated successfully.');
     } catch (saveError) {
       setError(getFirebaseErrorMessage(saveError, 'Unable to save the aquarium profile.'));
     } finally {
@@ -158,7 +144,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
                 AQUARIUM PROFILE
               </ThemedText>
               <ThemedText type="subtitle">
-                {aquarium ? 'Edit aquarium' : 'Add aquarium'}
+                Edit aquarium
               </ThemedText>
             </View>
             <Pressable
@@ -179,15 +165,6 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
               </View>
             ) : null}
 
-            {!profileStep ? <View style={styles.section}>
-              <ThemedText type="default">Step 1 of 2: your device</ThemedText>
-              <ProfileField label="Device ID" value={deviceId} maxLength={13} autoCapitalize="characters"
-                autoCorrect={false} onChangeText={setDeviceId} placeholder="SAQ-7K3M-9R2X" />
-              <ThemedText type="small">Enter the unique ID printed on your enclosure. Device availability is checked when you save. An unclaimed device goes to the first eligible account that registers its ID. Keep the ID private until setup is complete.</ThemedText>
-            </View> : <>
-            {!aquarium ? <Pressable accessibilityRole="button" disabled={saving} onPress={() => setProfileStep(false)}>
-              <ThemedText type="smallBold">Back to device: {deviceId.toUpperCase()}</ThemedText>
-            </Pressable> : null}
             <View style={styles.section}>
               <ThemedText type="default">Basic information</ThemedText>
               <ProfileField
@@ -371,7 +348,6 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
               </View>
             </View>
 
-            </>}
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
@@ -389,7 +365,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
                   <ActivityIndicator color="#ffffff" />
                 ) : (
                   <ThemedText type="smallBold" style={styles.primaryButtonText}>
-                    {!profileStep ? 'Continue' : aquarium ? 'Save changes' : 'Add aquarium'}
+                    Save changes
                   </ThemedText>
                 )}
               </Pressable>

@@ -99,6 +99,6 @@ export function getCommandStatusText(status: CommandStatus) {
   }
 }
 
-/** Neutral explanation for "no response": the device may be offline or still on older firmware. */
+/** Same text as the web: live firmware does not acknowledge commands yet, so "No response" is expected, not an error. */
 export const NO_RESPONSE_EXPLANATION =
-  'The device did not confirm this command within 30 seconds. It may be offline, or its firmware may not report acknowledgements yet. Check the tank before retrying.';
+  'The device did not confirm this command within 30 seconds. The current firmware does not send confirmations yet, so this is expected until the firmware update; it does not mean the command failed.';

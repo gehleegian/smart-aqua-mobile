@@ -1,5 +1,6 @@
 import { ImageBackground, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
+import { useAuth } from '@/context/auth-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -31,6 +32,9 @@ const objectives = [
 export default function LandingScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const { user, emailAccessAllowed, loading } = useAuth();
+
+  if (!loading && user && emailAccessAllowed) return <Redirect href="/dashboard" />;
 
   return (
     <ScrollView style={[styles.screen, { backgroundColor: theme.background }]}>

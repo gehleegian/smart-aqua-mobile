@@ -1,361 +1,153 @@
 import { useRouter } from 'expo-router';
-import { formatWaterLevel } from '@/utils/monitoringAssessmentCore';
-import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { AdminDirectory } from '@/components/admin-directory';
+import { OrgSwitcher, RoleBadge } from '@/components/org-switcher';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useAuth } from '@/context/auth-context';
+import { Badge, Button, Card, Loading, Message, Muted, Screen, SeverityBadge } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { formatReading, useMobileData } from '@/hooks/use-mobile-data';
 import { useTheme } from '@/hooks/use-theme';
+import { readPendingInvite, useOrg } from '@/services/org-context';
+import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
 import type { Aquarium, DeviceTelemetry } from '@/types/domain';
-import {
-  assessTelemetry,
-  getTelemetryDisplay,
-} from '@/utils/monitoring-assessment';
+import type { AquariumEngineState, RuleConfigSnapshot } from '@/utils/condition-assessment';
+import { assessTelemetry, getTelemetryDisplay } from '@/utils/monitoring-assessment';
 
-export default function DashboardScreen() {
-  const theme = useTheme();
+export default function TanksScreen() {
   const router = useRouter();
-  const { signOut } = useAuth();
   const data = useMobileData();
-  const [selectedAquariumId, setSelectedAquariumId] = useState('');
+  const org = useOrg();
+  const ruleConfig = useRuleConfig(data.profile?.role !== 'Admin');
+  const engineStates = useAquariumEngineStates(data.aquariums.map((aquarium) => aquarium.id));
+  const [now, setNow] = useState(() => Date.now());
+  const [pendingInvite, setPendingInvite] = useState(false);
 
-  const selectedAquarium = useMemo(() => {
-    if (data.aquariums.length === 0) return null;
-    return data.aquariums.find((item) => item.id === selectedAquariumId) || data.aquariums[0];
-  }, [data.aquariums, selectedAquariumId]);
-
-  const handleSignOut = async () => {
-    await signOut();
-    router.replace('/login');
-  };
-
-  return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.scrollContent}
-      refreshControl={<RefreshControl refreshing={data.refreshing} onRefresh={() => void data.refresh()} tintColor={theme.accent} />}>
-      <SafeAreaView style={styles.safeArea}>
-        <View style={styles.page}>
-          <View style={styles.topBar}>
-            <View style={styles.headerCopy}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                {data.profile?.role === 'Admin' ? 'SYSTEM ADMINISTRATOR' : 'USER / CARETAKER'}
-              </ThemedText>
-              <ThemedText type="title" style={styles.title}>
-                Hello, {data.profile?.name || 'SmartAqua user'}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {data.profile?.role === 'Admin'
-                  ? 'Account and aquarium ownership records only.'
-                  : 'Your aquarium profile and current device information.'}
-              </ThemedText>
-            </View>
-            <Pressable onPress={() => void handleSignOut()} style={[styles.outlineButton, { borderColor: theme.border }]}>
-              <ThemedText type="smallBold">Sign out</ThemedText>
-            </Pressable>
-          </View>
-
-          {data.error ? <MessageCard message={data.error} tone="danger" /> : null}
-
-          {data.loading ? (
-            <View style={styles.loadingState}>
-              <ActivityIndicator color={theme.accent} size="large" />
-              <ThemedText type="small" themeColor="textSecondary">Loading Firebase data…</ThemedText>
-            </View>
-          ) : data.profile?.role === 'Admin' ? (
-            <AdminDashboard data={data} />
-          ) : (
-            <UserDashboard
-              aquariums={data.aquariums}
-              selectedAquarium={selectedAquarium}
-              selectedAquariumId={selectedAquarium?.id || ''}
-              telemetry={selectedAquarium ? data.telemetry[selectedAquarium.id] : null}
-              telemetryReceivedAt={data.telemetryReceivedAt}
-              telemetryError={selectedAquarium ? data.telemetryErrors[selectedAquarium.id] : ''}
-              onSelect={setSelectedAquariumId}
-            />
-          )}
-        </View>
-      </SafeAreaView>
-    </ScrollView>
-  );
-}
-
-function AdminDashboard({ data }: { data: ReturnType<typeof useMobileData> }) {
-  const caretakerCount = data.users.filter((user) => user.role === 'User').length;
-  const adminCount = data.users.filter((user) => user.role === 'Admin').length;
-
-  return (
-    <>
-      <View style={styles.summaryGrid}>
-        <SummaryCard label="Accounts" value={String(data.users.length)} />
-        <SummaryCard label="User/Caretakers" value={String(caretakerCount)} />
-        <SummaryCard label="Administrators" value={String(adminCount)} />
-        <SummaryCard label="Aquariums" value={String(data.directory.length)} />
-      </View>
-
-      <Section title="Aquarium ownership">
-        {data.directory.length === 0 ? (
-          <EmptyText>No aquarium directory records are available yet.</EmptyText>
-        ) : data.directory.slice(0, 6).map((aquarium) => (
-          <View key={aquarium.id} style={styles.directoryRow}>
-            <View style={styles.flexOne}>
-              <ThemedText type="smallBold">{aquarium.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">Owner: {aquarium.ownerName}</ThemedText>
-            </View>
-            <ThemedText type="small" themeColor="textSecondary">{aquarium.tankType || 'Tank'}</ThemedText>
-          </View>
-        ))}
-      </Section>
-
-      <MessageCard message="Live readings, alerts, logs, and device controls are intentionally unavailable to administrators." tone="info" />
-    </>
-  );
-}
-
-function UserDashboard({
-  aquariums,
-  selectedAquarium,
-  selectedAquariumId,
-  telemetry,
-  telemetryReceivedAt,
-  telemetryError,
-  onSelect,
-}: {
-  aquariums: Aquarium[];
-  selectedAquarium: Aquarium | null;
-  selectedAquariumId: string;
-  telemetry: DeviceTelemetry | null | undefined;
-  telemetryReceivedAt: number;
-  telemetryError?: string;
-  onSelect: (id: string) => void;
-}) {
-  const theme = useTheme();
-  const ruleConfig = useRuleConfig();
-  const engineStates = useAquariumEngineStates(selectedAquarium ? [selectedAquarium.id] : []);
-  const engineState = selectedAquarium ? engineStates[selectedAquarium.id] ?? null : null;
-  const [assessmentNow, setAssessmentNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => setAssessmentNow(Date.now()), 1000);
+    const timer = setInterval(() => setNow(Date.now()), 5000);
     return () => clearInterval(timer);
   }, []);
-  // Subscription captures receive time without an impure clock read in render.
-  const receivedNow = Math.max(assessmentNow, telemetryReceivedAt);
-  const display = getTelemetryDisplay(telemetry, null, receivedNow);
-  const displayedTelemetry = display.telemetry;
-  const telemetrySource = display.source;
-  const conditionAssessment = useMemo(
-    () => selectedAquarium
-      ? assessTelemetry(selectedAquarium, displayedTelemetry, telemetrySource, receivedNow, ruleConfig, engineState)
-      : null,
-    [displayedTelemetry, selectedAquarium, telemetrySource, receivedNow, ruleConfig, engineState]
-  );
+  useEffect(() => {
+    void readPendingInvite().then((token) => setPendingInvite(Boolean(token)));
+  }, [org.memberships.length]);
 
-  if (!selectedAquarium) {
-    return (
-      <Section title="No aquariums yet">
-        <EmptyText>Add an aquarium using the web dashboard. It will appear here under the same account.</EmptyText>
-      </Section>
-    );
-  }
-
-  const state = display.state;
-  const stateLabel = state === 'live' ? 'Live' : state === 'offline' ? 'Device offline' : 'No live data';
+  const isAdmin = data.profile?.role === 'Admin';
+  const ownsAnOrg = org.memberships.some((item) => item.role === 'owner');
 
   return (
-    <>
-      {aquariums.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.selectorRow}>
-          {aquariums.map((aquarium) => (
-            <Pressable
-              key={aquarium.id}
-              onPress={() => onSelect(aquarium.id)}
-              style={[
-                styles.selectorChip,
-                { borderColor: aquarium.id === selectedAquariumId ? theme.accent : theme.border },
-                aquarium.id === selectedAquariumId && { backgroundColor: theme.accentSoft },
-              ]}>
-              <ThemedText type="smallBold">{aquarium.name}</ThemedText>
-            </Pressable>
-          ))}
-        </ScrollView>
+    <Screen
+      title={isAdmin ? 'Directory' : org.active?.org.name ?? 'Your aquariums'}
+      eyebrow={isAdmin ? 'SYSTEM ADMINISTRATOR' : `Hello, ${data.profile?.name || 'SmartAqua user'}`}
+      onRefresh={data.refresh}
+      refreshing={data.refreshing}
+      tabInset
+      right={isAdmin ? <Badge label="Admin" tone="info" /> : <RoleBadge />}>
+      <Message text={data.error} tone="danger" />
+      {pendingInvite ? (
+        <Card title="You have an invite">
+          <Muted>An owner invited you to look after their tanks.</Muted>
+          <Button label="Review invite" onPress={() => router.push('/accept-invite')} />
+        </Card>
       ) : null}
+      <OrgSwitcher />
 
-      <ThemedView type="panel" style={[styles.aquariumHero, { borderColor: theme.border }]}>
+      {data.loading ? <Loading label="Loading your aquariums…" /> : isAdmin ? (
+        <AdminDirectory data={data} />
+      ) : org.memberships.length === 0 ? (
+        <Card title="Welcome to SmartAqua Pro">
+          <ThemedText type="default">Add your first device</ThemedText>
+          <Muted>Scan the QR label on your SmartAqua device. Your first device creates your organization; you become its owner.</Muted>
+          <Button label="Add your first device" testID="add-first-device" onPress={() => router.push('/add-device')} />
+          <ThemedText type="default" style={styles.gap}>Waiting for an invite?</ThemedText>
+          <Muted>If you look after someone else’s tanks, open the invite link they sent you. Your tanks appear here once you accept it.</Muted>
+        </Card>
+      ) : (
+        <>
+          {data.aquariums.length === 0 ? (
+            <Card>
+              <Muted>
+                {org.isOwner
+                  ? 'This organization has no tanks yet. Add a device to create one.'
+                  : 'No tanks are assigned to you yet. Ask the owner to assign you to a tank.'}
+              </Muted>
+            </Card>
+          ) : null}
+          {data.aquariums.map((aquarium) => (
+            <TankCard
+              key={aquarium.id}
+              aquarium={aquarium}
+              telemetry={data.telemetry[aquarium.id]}
+              receivedAt={Math.max(now, data.telemetryReceivedAt)}
+              ruleConfig={ruleConfig}
+              engineState={engineStates[aquarium.id] ?? null}
+              onPress={() => router.push(`/tank/${aquarium.id}`)}
+            />
+          ))}
+          {org.isOwner || !ownsAnOrg ? (
+            <Button label="Add device" variant="secondary" testID="add-device" onPress={() => router.push('/add-device')} />
+          ) : null}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function TankCard({
+  aquarium,
+  telemetry,
+  receivedAt,
+  ruleConfig,
+  engineState,
+  onPress,
+}: {
+  aquarium: Aquarium;
+  telemetry: DeviceTelemetry | null | undefined;
+  receivedAt: number;
+  ruleConfig: RuleConfigSnapshot;
+  engineState: AquariumEngineState | null;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const display = getTelemetryDisplay(telemetry, null, receivedAt);
+  // The server-side `condition` summary on the aquarium doc first; the client engine only as a fallback.
+  const assessment = useMemo(
+    () => assessTelemetry(aquarium, display.telemetry, display.source, receivedAt, ruleConfig, engineState),
+    [aquarium, display.source, display.telemetry, engineState, receivedAt, ruleConfig]
+  );
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${aquarium.name}, ${assessment.overallSeverity}`} testID={`tank-${aquarium.name}`} onPress={onPress}>
+      <View style={[styles.card, { backgroundColor: theme.panel, borderColor: theme.border }]}>
         <View style={styles.rowBetween}>
           <View style={styles.flexOne}>
-            <ThemedText type="subtitle" style={styles.aquariumTitle}>{selectedAquarium.name}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {selectedAquarium.species.join(', ') || 'Species not recorded'}
-            </ThemedText>
+            <ThemedText type="default" style={styles.title}>{aquarium.name}</ThemedText>
+            <Muted>
+              {display.state === 'live' ? 'Live' : display.state === 'offline' ? 'Device offline' : 'No live data'}
+              {aquarium.fishCount !== undefined ? ` · ${aquarium.fishCount} fish` : ''}
+            </Muted>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: state === 'live' ? 'rgba(52, 211, 153, 0.14)' : 'rgba(148, 163, 184, 0.12)' }]}>
-            <ThemedText type="smallBold" style={{ color: state === 'live' ? theme.success : theme.textSecondary }}>{stateLabel}</ThemedText>
+          <View style={styles.badges}>
+            {aquarium.status === 'setup' ? <Badge label="Setup" tone="warning" /> : null}
+            {assessment.draft ? <Badge label="Draft thresholds" tone="info" /> : null}
+            <SeverityBadge severity={assessment.overallSeverity} />
           </View>
         </View>
-
-        {display.isLastKnown ? (
-          <ThemedText type="small" style={{ color: theme.warning }}>
-            Last-known readings — not live. Current aquarium conditions cannot be confirmed until the device reconnects.
-          </ThemedText>
-        ) : null}
-        <View style={styles.metricGrid}>
-          <Metric label="Temperature" value={displayedTelemetry?.temperatureReadingValid === false || displayedTelemetry?.waterPresent === false ? 'Invalid reading' : formatReading(displayedTelemetry?.temperatureC, ' C')} />
-          <Metric label="Water level" value={formatWaterLevel(displayedTelemetry?.waterLevelPercent)} />
-          <Metric label="TDS" value={displayedTelemetry?.tdsReadingValid === false ? 'Invalid reading' : formatReading(displayedTelemetry?.tdsPpm, ' ppm', 0)} />
-          <Metric label="pH" value={formatReading(displayedTelemetry?.ph, '', 2)} />
-          <Metric label="Turbidity" value={displayedTelemetry?.turbidityState === 'Clear' || displayedTelemetry?.turbidityState === 'Cloudy' ? displayedTelemetry.turbidityState : formatReading(displayedTelemetry?.turbidity, ' NTU', 1)} />
+        <View style={styles.readings}>
+          <Muted>{formatReading(display.telemetry?.temperatureC, ' °C')}</Muted>
+          <Muted>pH {formatReading(display.telemetry?.ph, '', 2)}</Muted>
+          <Muted>{formatReading(display.telemetry?.tdsPpm, ' ppm', 0)}</Muted>
         </View>
-      </ThemedView>
-
-      {telemetryError ? <MessageCard message={telemetryError} tone="warning" /> : null}
-
-      <Section title={display.isLastKnown ? 'Last-known system status (not live)' : 'System status'}>
-        <StatusRow label="Power" value={displayedTelemetry?.powerStatus || 'Not available'} />
-        <StatusRow label="Filtration" value={displayedTelemetry?.filterState || 'Not available'} />
-        <StatusRow label="Equipment" value={displayedTelemetry?.equipmentStatus || 'Not available'} />
-        <StatusRow
-          label="Last update"
-          value={displayedTelemetry?.updatedAt ? new Date(displayedTelemetry.updatedAt).toLocaleString() : 'Not available'}
-        />
-      </Section>
-
-      {conditionAssessment ? (
-        <Section title={`Condition assessment: ${conditionAssessment.overallSeverity}`}>
-          <ThemedText type="small" themeColor="textSecondary">
-            Source: {conditionAssessment.source} · Rules: {conditionAssessment.ruleVersion}
-          </ThemedText>
-          {conditionAssessment.parameters.map((parameter) => (
-            <View key={parameter.parameter} style={styles.assessmentRow}>
-              <View style={styles.flexOne}>
-                <ThemedText type="smallBold">{parameter.label}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {parameter.message}
-                </ThemedText>
-              </View>
-              <ThemedText type="smallBold" style={{ color: severityColor(parameter.severity, theme) }}>
-                {parameter.severity}
-              </ThemedText>
-            </View>
-          ))}
-          <ThemedText type="smallBold">Assessment limits and calibration</ThemedText>
-          {conditionAssessment.ruleNotes.map((note) => (
-            <ThemedText key={note} type="small" themeColor="textSecondary">{note}</ThemedText>
-          ))}
-          {conditionAssessment.recommendations.map((recommendation) => (
-            <ThemedText key={recommendation} type="small" themeColor="textSecondary">
-              • {recommendation}
-            </ThemedText>
-          ))}
-        </Section>
-      ) : null}
-    </>
-  );
-}
-
-function severityColor(
-  severity: 'normal' | 'warning' | 'critical' | 'unavailable',
-  theme: ReturnType<typeof useTheme>
-) {
-  if (severity === 'normal') return theme.success;
-  if (severity === 'warning') return theme.warning;
-  if (severity === 'critical') return theme.danger;
-  return theme.textSecondary;
-}
-
-function SummaryCard({ label, value }: { label: string; value: string }) {
-  const theme = useTheme();
-  return (
-    <ThemedView type="panel" style={[styles.summaryCard, { borderColor: theme.border }]}>
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <ThemedText type="subtitle" style={styles.summaryValue}>{value}</ThemedText>
-    </ThemedView>
-  );
-}
-
-function Metric({ label, value }: { label: string; value: string }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.metricCard, { borderColor: theme.border }]}>
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <ThemedText type="smallBold">{value}</ThemedText>
-    </View>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const theme = useTheme();
-  return (
-    <ThemedView type="panel" style={[styles.section, { borderColor: theme.border }]}>
-      <ThemedText type="default" style={styles.sectionTitle}>{title}</ThemedText>
-      {children}
-    </ThemedView>
-  );
-}
-
-function StatusRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.statusRow}>
-      <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <ThemedText type="smallBold" style={styles.statusValue}>{value}</ThemedText>
-    </View>
-  );
-}
-
-function EmptyText({ children }: { children: React.ReactNode }) {
-  return <ThemedText type="small" themeColor="textSecondary">{children}</ThemedText>;
-}
-
-function MessageCard({ message, tone }: { message: string; tone: 'danger' | 'warning' | 'info' }) {
-  const theme = useTheme();
-  const color = tone === 'danger' ? theme.danger : tone === 'warning' ? theme.warning : theme.accent;
-  return (
-    <View style={[styles.messageCard, { borderColor: color }]}>
-      <ThemedText type="small" style={{ color }}>{message}</ThemedText>
-    </View>
+      </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: 'transparent' },
-  scrollContent: { flexGrow: 1 },
-  safeArea: { flex: 1, alignItems: 'center', paddingHorizontal: Spacing.three, paddingBottom: BottomTabInset + Spacing.three },
-  page: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three, paddingTop: Spacing.three, minHeight: '100%' },
-  topBar: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
-  headerCopy: { flex: 1, gap: Spacing.one },
-  title: { fontSize: 30, lineHeight: 36 },
-  outlineButton: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-  loadingState: { minHeight: 320, alignItems: 'center', justifyContent: 'center', gap: Spacing.three },
-  summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  summaryCard: { width: '48%', flexGrow: 1, borderWidth: 1, borderRadius: 16, padding: Spacing.three, gap: Spacing.one },
-  summaryValue: { fontSize: 28, lineHeight: 34 },
-  section: { borderWidth: 1, borderRadius: 18, padding: Spacing.three, gap: Spacing.three },
-  sectionTitle: { fontWeight: '700' },
-  directoryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.two, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#2a5275' },
-  flexOne: { flex: 1 },
-  selectorRow: { gap: Spacing.two, paddingRight: Spacing.three },
-  selectorChip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  aquariumHero: { borderWidth: 1, borderRadius: 22, padding: Spacing.three, gap: Spacing.three },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: Spacing.two },
-  aquariumTitle: { fontSize: 25, lineHeight: 31 },
-  statusBadge: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 },
-  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  metricCard: { width: '48%', flexGrow: 1, minHeight: 78, borderWidth: 1, borderRadius: 14, padding: Spacing.two, gap: Spacing.one, justifyContent: 'center' },
-  statusRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
-  statusValue: { flex: 1, textAlign: 'right' },
-  messageCard: { borderWidth: 1, borderRadius: 14, padding: Spacing.three, backgroundColor: 'rgba(15, 23, 42, 0.78)' },
-  assessmentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
-  disabled: { opacity: 0.45 },
+  card: { borderWidth: 1, borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
+  rowBetween: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  flexOne: { flex: 1, gap: 2 },
+  title: { fontWeight: '700' },
+  badges: { alignItems: 'flex-end', gap: 4 },
+  readings: { flexDirection: 'row', gap: Spacing.three, flexWrap: 'wrap' },
+  gap: { marginTop: Spacing.two },
 });
