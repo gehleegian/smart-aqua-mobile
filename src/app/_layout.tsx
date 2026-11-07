@@ -1,6 +1,7 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { ImageBackground, StyleSheet, View } from 'react-native';
 
+import { AppBootstrap } from '@/components/app-bootstrap';
 import { AuthProvider } from '@/context/auth-context';
 
 export default function RootLayout() {
@@ -13,6 +14,7 @@ export default function RootLayout() {
           imageStyle={styles.image}>
           <View style={styles.overlay} />
           <View style={styles.tint} />
+          <AppBootstrap />
           <Stack
             screenOptions={{
               headerShown: false,
