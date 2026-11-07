@@ -19,6 +19,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     const index = plugins.findIndex((plugin) => Array.isArray(plugin) && plugin[0] === 'expo-build-properties');
     if (index >= 0) plugins[index] = ['expo-build-properties', { android: { usesCleartextTraffic: false } }];
   }
+  // Release builds are signed with the team's upload keystore when the
+  // SMARTAQUA_RELEASE_* variables are set (plugins/with-release-signing.js).
+  plugins.push('./plugins/with-release-signing.js');
   return {
     ...config,
     name: config.name ?? 'SmartAqua Pro',
