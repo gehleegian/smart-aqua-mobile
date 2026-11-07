@@ -41,7 +41,7 @@ Full build steps, including the production APK and `google-services.json`, are i
 | Name | Purpose |
 |---|---|
 | `EXPO_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_MEASUREMENT_ID`, `_DATABASE_URL` | Public Firebase web config (same values as the web app) |
-| `EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION` | Optional; default `us-central1` |
+| `EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION` | Optional; default `asia-southeast1` (where every function is deployed) |
 | `EXPO_PUBLIC_USE_FIREBASE_EMULATORS` | `true` only for emulator builds (set by the scripts) |
 | `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` | Emulator host; default `10.0.2.2` on Android |
 | `EXPO_PUBLIC_MFA_TOTP_ENABLED` | Turns on TOTP enrollment against a real project (Identity Platform) |

@@ -33,7 +33,7 @@ export const auth = createNativeAuth();
 export const db: Firestore | null = firebaseApp ? getFirestore(firebaseApp) : null;
 export const rtdb: Database | null = firebaseApp ? getDatabase(firebaseApp) : null;
 export const functions: Functions | null = firebaseApp
-  ? getFunctions(firebaseApp, process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION || 'us-central1')
+  ? getFunctions(firebaseApp, process.env.EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION || 'asia-southeast1')
   : null;
 // Report PDFs and CSVs; access is decided by the web repo's storage.rules.
 export const storage: FirebaseStorage | null = firebaseApp ? getStorage(firebaseApp) : null;
