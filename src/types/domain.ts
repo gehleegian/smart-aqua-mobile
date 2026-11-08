@@ -112,6 +112,7 @@ export type AquariumProfileWriteData = {
 };
 
 export type DeviceControlProfile = {
+  waterLevelProfile?: import('../utils/waterLevelProfile').WaterLevelProfile;
   mode: SystemMode;
   automationEnabled: boolean;
   feedingTimes: string[];
@@ -173,7 +174,9 @@ export type DeviceTelemetry = {
   lightState?: 'On' | 'Off';
   temperatureC: number;
   temperatureReadingValid?: boolean;
-  waterLevelPercent: number;
+  waterLevelPercent?: number;
+  waterLevelReadingValid?: boolean;
+  waterLevelTargetHeightCm?: number;
   waterPresent?: boolean;
   tdsPpm?: number;
   tdsPercent?: number;

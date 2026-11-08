@@ -17,13 +17,16 @@ export function mapTelemetry(value: unknown): DeviceTelemetry | null {
   const hasTdsPercent = tdsPercent !== undefined;
 
   // Missing required fields mean "no usable reading", never an abnormal condition.
-  if (temperatureC === undefined || waterLevelPercent === undefined || updatedAt === undefined) return null;
+  if (temperatureC === undefined ||
+      (waterLevelPercent === undefined && data.waterLevelReadingValid !== false) || updatedAt === undefined) return null;
 
   return {
     temperatureC,
     temperatureReadingValid:
       typeof data.temperatureReadingValid === 'boolean' ? data.temperatureReadingValid : undefined,
     waterLevelPercent,
+    waterLevelReadingValid: typeof data.waterLevelReadingValid === 'boolean' ? data.waterLevelReadingValid : undefined,
+    waterLevelTargetHeightCm: readTelemetryNumber(data.waterLevelTargetHeightCm),
     waterPresent: typeof data.waterPresent === 'boolean' ? data.waterPresent : true,
     tdsPpm,
     tdsPercent,

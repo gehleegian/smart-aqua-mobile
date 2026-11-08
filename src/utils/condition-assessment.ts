@@ -21,6 +21,7 @@ import {
   type SpeciesConfig,
   type TelemetrySource,
 } from './monitoringAssessmentCore.ts';
+import { withWaterLevelProfile, waterLevelSummaryMatches } from './waterLevelProfile.ts';
 
 export type RuleConfigSnapshot = {
   speciesById: Record<string, SpeciesConfig>;
@@ -97,7 +98,7 @@ export function evaluateAquariumReading(
   if (!thresholds || !ruleConfig) return null;
   const species = selectSpeciesConfig(aquarium, ruleConfig.speciesById);
   const bioloadLevel = serverBioload ?? computeBioload(aquarium, species?.bioloadBandsGPerL)?.level ?? null;
-  return evaluateAquarium(reading, thresholds, ruleConfig.rules, {
+  return evaluateAquarium(reading ? withWaterLevelProfile(aquarium, reading) : null, thresholds, ruleConfig.rules, {
     hasFiltrationSystem: aquarium.hasFiltrationSystem,
     fishCount: aquarium.fishCount,
     bioloadLevel,
@@ -125,7 +126,8 @@ export function assessAquarium(options: {
     return toConditionAssessment(UNAVAILABLE, { source: 'unavailable', assessedAt: now, origin: 'none' });
   }
   const condition = options.engineState?.condition;
-  if (source === 'live' && condition && now - condition.evaluatedAt <= CONDITION_SUMMARY_MAX_AGE_MS) {
+  if (source === 'live' && condition && now - condition.evaluatedAt <= CONDITION_SUMMARY_MAX_AGE_MS &&
+      waterLevelSummaryMatches(options.aquarium, options.reading, condition)) {
     return toConditionAssessment(condition, { source, assessedAt: condition.evaluatedAt, origin: 'server' });
   }
   const result = evaluateAquariumReading(options.aquarium, options.reading, options.ruleConfig, options.engineState?.bioloadLevel ?? null);

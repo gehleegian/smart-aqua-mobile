@@ -17,6 +17,8 @@ import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-s
 import { getCustomThresholdKeys, getEffectiveThresholds } from '@/utils/condition-assessment';
 import { assessTelemetry, getTelemetryDisplay } from '@/utils/monitoring-assessment';
 import { formatWaterLevel } from '@/utils/monitoringAssessmentCore';
+import { resolveWaterLevel } from '@/utils/waterLevelProfile';
+import type { Aquarium, DeviceTelemetry } from '@/types/domain';
 
 export default function TankScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -88,7 +90,7 @@ export default function TankScreen() {
         ) : null}
         <View style={styles.metricGrid}>
           <Metric label="Temperature" value={invalidTemperature ? 'Sensor error' : formatReading(shown?.temperatureC, ' °C')} />
-          <Metric label="Water level" value={formatWaterLevel(shown?.waterLevelPercent)} />
+          <WaterLevelMetric aquarium={aquarium} telemetry={shown} />
           <Metric label="TDS" value={shown?.tdsReadingValid === false ? 'Sensor error' : formatReading(shown?.tdsPpm, ' ppm', 0)} />
           <Metric label="pH" value={shown?.phReadingValid === false ? 'Sensor error' : formatReading(shown?.ph, '', 2)} />
           <Metric
@@ -96,6 +98,7 @@ export default function TankScreen() {
             value={shown?.turbidityState === 'Clear' || shown?.turbidityState === 'Cloudy' ? shown.turbidityState : formatReading(shown?.turbidity, ' NTU', 1)}
           />
         </View>
+        <WaterLevelMessage aquarium={aquarium} telemetry={shown} />
         <Row label="Power" value={shown?.powerStatus || 'Not available'} />
         <Row label="Filtration" value={shown?.filterState || 'Not available'} />
         <Row label="Equipment" value={shown?.equipmentStatus || 'Not available'} />
@@ -152,6 +155,18 @@ export default function TankScreen() {
       ) : null}
     </Screen>
   );
+}
+
+type WaterLevelProps = { aquarium: Aquarium; telemetry: DeviceTelemetry | null | undefined };
+
+function WaterLevelMetric({ aquarium, telemetry }: WaterLevelProps) {
+  const level = resolveWaterLevel(aquarium, telemetry ?? {});
+  return <Metric label="Water level" value={formatWaterLevel(telemetry?.waterLevelPercent, level.valid)} />;
+}
+
+function WaterLevelMessage({ aquarium, telemetry }: WaterLevelProps) {
+  const level = resolveWaterLevel(aquarium, telemetry ?? {});
+  return telemetry && !level.valid ? <Message text={level.message} tone="warning" /> : null;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
