@@ -7,14 +7,15 @@ import type {
   SystemField,
   SystemMode,
 } from '@/types/domain';
-import { getTelemetryFreshness } from './monitoringAssessmentCore.ts';
+import { getDeviceTelemetryState } from './device-telemetry.ts';
+import { validateSchedule } from './schedule.ts';
 
 export function getReportedManualStatus(
   fallback: ManualSystemStatus,
   telemetry: DeviceTelemetry | null | undefined,
   now = Date.now()
 ): ManualSystemStatus {
-  if (!telemetry || getTelemetryFreshness(telemetry, now) !== 'live') return { ...fallback };
+  if (!telemetry || getDeviceTelemetryState(telemetry, now) !== 'live') return { ...fallback };
   return {
     ...fallback,
     light: telemetry.lightState === 'On' || telemetry.lightState === 'Off'
@@ -47,6 +48,24 @@ export function getAutomationSettings(aquarium: Pick<Aquarium, 'automationSettin
     ...defaultAutomationSettings,
     ...(aquarium.automationSettings || {}),
   };
+}
+
+/** True when an owner has saved a schedule for this tank (no implied default schedule; web 61cf434). */
+export function hasSavedSchedule(aquarium: Pick<Aquarium, 'automationSettings'> | null | undefined) {
+  return Boolean(aquarium?.automationSettings);
+}
+
+/**
+ * The schedule sent to the device's control profile. A tank with no saved
+ * schedule sends automation OFF: the RTDB rules need well-formed times, so the
+ * default times go along, but the device must not run them. Same as the web.
+ */
+export function deviceProfileSettings(
+  aquarium: Pick<Aquarium, 'automationSettings'>,
+  nextSettings?: AutomationSettings
+): AutomationSettings {
+  if (nextSettings) return nextSettings;
+  return hasSavedSchedule(aquarium) ? getAutomationSettings(aquarium) : { ...defaultAutomationSettings, enabled: false };
 }
 
 export function getManualSystemStatus(
@@ -88,6 +107,12 @@ export function prepareAutomationSettings(draft: AutomationSettings):
     return { settings: null, error: 'Filtration runtime must be between 1 and 24 hours.' };
   }
 
+  // The web's shared schedule rules: 30-minute feeding gaps, at most 8 feeds, Asia/Manila wall clock.
+  const scheduleErrors = validateSchedule({ ...draft, feedingTimes, filtrationRuntimeHours: runtimeHours });
+  if (scheduleErrors.length > 0) {
+    return { settings: null, error: scheduleErrors[0] };
+  }
+
   return {
     settings: { ...draft, feedingTimes, filtrationRuntimeHours: runtimeHours },
     error: '',
@@ -97,7 +122,7 @@ export function prepareAutomationSettings(draft: AutomationSettings):
 export function buildDeviceControlProfile(
   aquarium: Pick<Aquarium, 'automationSettings' | 'feeder' | 'filter' | 'light' | 'manualStatus'>,
   mode: SystemMode,
-  settings = getAutomationSettings(aquarium),
+  settings = deviceProfileSettings(aquarium),
   manualStatus = getManualSystemStatus(aquarium)
 ): DeviceControlProfile {
   return {

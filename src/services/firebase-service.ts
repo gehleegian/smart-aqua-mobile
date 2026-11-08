@@ -20,10 +20,12 @@ import {
   setDoc,
   where,
   writeBatch,
+  type QueryConstraint,
 } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 import { mapTelemetry } from '@/utils/device-telemetry-parser';
-import { normalizeDeviceId, validateDeviceId } from '@/utils/device-claim';
+import { setDeviceTelemetryClockOffsetMs } from '@/utils/device-telemetry';
+import { getActiveMembership } from '@/services/org-context';
 
 import { auth, db, firebaseConfigurationError, functions, rtdb } from '@/firebase';
 import type {
@@ -31,6 +33,8 @@ import type {
   AquariumDirectoryEntry,
   AquariumProfileWriteData,
   AutomationSettings,
+  DeviceCommand,
+  DeviceCommandAck,
   DeviceCommandType,
   DeviceControlProfile,
   DeviceTelemetry,
@@ -151,6 +155,14 @@ function mapAquarium(id: string, data: Record<string, unknown>): Aquarium {
     id,
     name: readString(data.name, 'Unnamed Aquarium'),
     ownerId: readString(data.ownerId),
+    orgId: readString(data.orgId) || undefined,
+    caretakerIds: Array.isArray(data.caretakerIds)
+      ? data.caretakerIds.filter((item): item is string => typeof item === 'string')
+      : [],
+    status: data.status === 'setup' ? 'setup' : 'active',
+    deviceId: readString(data.deviceId) || undefined,
+    speciesId: readString(data.speciesId) || undefined,
+    filterCapacity: readString(data.filterCapacity) || undefined,
     ownerName: readString(data.ownerName, 'Unknown Owner'),
     species: Array.isArray(data.species)
       ? data.species.filter((item): item is string => typeof item === 'string')
@@ -387,41 +399,44 @@ export async function signOutUser() {
   if (auth) await signOut(auth);
 }
 
-export async function getOwnedAquariums(ownerId: string): Promise<Aquarium[]> {
+/**
+ * The tanks of the active organization (docs/access-model.md): an owner sees
+ * every tank of the org, a caretaker only the tanks assigned to them. The
+ * Firestore rules require exactly these query shapes. Pre-org tanks (no orgId)
+ * are still listed by ownerId for their owner.
+ */
+export function subscribeToOrgAquariums(
+  options: { uid: string; orgId: string | null; role: 'owner' | 'caretaker' | null },
+  onData: (aquariums: Aquarium[]) => void,
+  onError: (message: string) => void
+) {
+  if (!db) {
+    onError(firebaseConfigurationError || 'Firebase is unavailable.');
+    return () => undefined;
+  }
+  const constraints: QueryConstraint[] = options.orgId
+    ? options.role === 'caretaker'
+      ? [where('orgId', '==', options.orgId), where('caretakerIds', 'array-contains', options.uid)]
+      : [where('orgId', '==', options.orgId)]
+    : [where('ownerId', '==', options.uid)];
+  return onSnapshot(
+    query(collection(db, 'aquariums'), ...constraints),
+    (snapshot) => {
+      const aquariums = snapshot.docs
+        .map((item) => mapAquarium(item.id, item.data()))
+        // Without an org, only legacy (org-less) tanks belong in the ownerId list.
+        .filter((aquarium) => (options.orgId ? true : !aquarium.orgId))
+        .sort((left, right) => left.name.localeCompare(right.name));
+      onData(aquariums);
+    },
+    (error) => onError(getFirebaseErrorMessage(error, 'Unable to load your aquariums.'))
+  );
+}
+
+export async function getAquarium(aquariumId: string) {
   const firebase = requireFirebase();
-  const current = firebase.auth.currentUser;
-  if (!current) throw new Error('You must be logged in to access aquarium data.');
-  await assertProtectedEmailAccess(current);
-  if (current.uid !== ownerId) {
-    throw new Error('You can only access aquariums assigned to your account.');
-  }
-
-  const snapshot = await getDocs(
-    query(collection(firebase.db, 'aquariums'), where('ownerId', '==', ownerId))
-  );
-  const legacy = snapshot.docs.filter(
-    (item) => item.data().directorySchemaVersion !== DIRECTORY_SCHEMA_VERSION
-  );
-
-  for (let start = 0; start < legacy.length; start += 200) {
-    const batch = writeBatch(firebase.db);
-    const updatedAt = new Date().toISOString();
-
-    for (const aquariumDoc of legacy.slice(start, start + 200)) {
-      batch.update(aquariumDoc.ref, {
-        directorySchemaVersion: DIRECTORY_SCHEMA_VERSION,
-        updatedAt,
-      });
-      batch.set(
-        doc(firebase.db, DIRECTORY_COLLECTION, aquariumDoc.id),
-        buildDirectoryDocument(aquariumDoc.data(), updatedAt)
-      );
-    }
-
-    await batch.commit();
-  }
-
-  return snapshot.docs.map((item) => mapAquarium(item.id, item.data()));
+  const snapshot = await getDoc(doc(firebase.db, 'aquariums', aquariumId));
+  return snapshot.exists() ? mapAquarium(snapshot.id, snapshot.data()) : null;
 }
 
 export async function getAdminDirectory() {
@@ -446,10 +461,18 @@ export async function getAdminDirectory() {
   };
 }
 
-async function requireAquariumProfileOwner(aquariumId: string) {
+type AquariumAction = 'view' | 'command' | 'update';
+
+/**
+ * Same decision as the web's requireAquariumAccess / assertRealtimeDeviceAccess:
+ * owners of the tank's (active) org manage it; assigned caretakers may view it
+ * and send device commands. Pre-org tanks belong to ownerId. The Firestore and
+ * RTDB rules enforce the same model; this only gives a clear message early.
+ */
+async function requireAquariumAccess(aquariumId: string, action: AquariumAction) {
   const firebase = requireFirebase();
   const current = firebase.auth.currentUser;
-  if (!current) throw new Error('You must be logged in to manage an aquarium.');
+  if (!current) throw new Error('You must be logged in to access this aquarium.');
   await assertProtectedEmailAccess(current);
 
   const [profile, snapshot] = await Promise.all([
@@ -457,62 +480,55 @@ async function requireAquariumProfileOwner(aquariumId: string) {
     getDoc(doc(firebase.db, 'aquariums', aquariumId)),
   ]);
   if (profile.role === 'Admin') {
-    throw new Error('Administrators cannot manage user aquarium profiles.');
+    throw new Error('Administrators cannot manage or control user aquariums.');
   }
   if (!snapshot.exists()) throw new Error('Aquarium not found.');
 
   const data = snapshot.data() as Record<string, unknown>;
-  if (readString(data.ownerId) !== current.uid) {
-    throw new Error('You can only manage aquariums assigned to your account.');
+  const orgId = readString(data.orgId);
+  const membership = getActiveMembership();
+  const inActiveOrg = Boolean(orgId) && membership?.orgId === orgId && membership.org.status === 'active';
+  const isOwner = orgId ? inActiveOrg && membership?.role === 'owner' : readString(data.ownerId) === current.uid;
+  const caretakerIds = Array.isArray(data.caretakerIds) ? data.caretakerIds : [];
+  const isAssignedCaretaker = inActiveOrg && membership?.role === 'caretaker' && caretakerIds.includes(current.uid);
+
+  if (!isOwner && !(action !== 'update' && isAssignedCaretaker)) {
+    throw new Error(
+      action === 'update'
+        ? 'Only an owner of this organization can change this aquarium.'
+        : 'You are not assigned to this aquarium.'
+    );
   }
 
-  return { firebase, profile, snapshot, data };
+  return { firebase, profile, snapshot, data, isOwner };
 }
 
-export async function createAquariumProfile(
-  data: AquariumProfileWriteData,
-  device: { deviceId: string },
-) {
-  const firebase = requireFirebase();
-  const current = firebase.auth.currentUser;
-  if (!current) throw new Error('You must be logged in to add an aquarium.');
-  await assertProtectedEmailAccess(current);
+/** Setup wizard (owner only): the fields the web's SetupWizard writes, then status 'active'. */
+export type AquariumSetupData = {
+  name: string;
+  species: ['Goldfish'];
+  tankLengthCm: number;
+  tankWidthCm: number;
+  tankHeightCm: number;
+  tankSizeLiters: number;
+  workingWaterVolumeLiters: number;
+  hasFiltrationSystem: boolean;
+  filtrationSetup?: string;
+  filterCapacity?: string;
+  fishCount: number;
+  fishWeightsG: number[];
+  status: 'active';
+};
 
-  const profile = await getCurrentUserProfile(current);
-  if (profile.role === 'Admin') {
-    throw new Error('Administrators cannot create user aquarium profiles.');
-  }
-
-  const error = validateDeviceId(device.deviceId);
-  if (error) throw new Error(error);
-  const base = process.env.EXPO_PUBLIC_SMARTAQUA_API_URL;
-  if (!base) throw new Error('Device setup server is not configured. Contact the app provider.');
-  const url = new URL('/api/devices/claim', base);
-  if (url.protocol !== 'https:' && !(__DEV__ && url.protocol === 'http:')) {
-    throw new Error('The device setup server must use HTTPS.');
-  }
-  let response: Response;
-  try {
-    response = await fetch(url.toString(), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await current.getIdToken()}` },
-      body: JSON.stringify({ deviceId: normalizeDeviceId(device.deviceId), profile: data }),
-    });
-  } catch {
-    throw new Error('Connection interrupted. Retry with the same account and device ID to resume setup.');
-  }
-  const result = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(typeof result?.message === 'string' ? result.message : 'Device setup is unavailable.');
-  if (result?.status !== 'claimed' || typeof result.aquariumId !== 'string' ||
-    result.deviceId !== normalizeDeviceId(device.deviceId)) throw new Error('Unexpected device setup response.');
-  return result.aquariumId as string;
+export async function saveAquariumSetup(aquariumId: string, setup: AquariumSetupData) {
+  return updateAquariumProfile(aquariumId, setup);
 }
 
 export async function updateAquariumProfile(
   aquariumId: string,
-  updates: AquariumProfileWriteData
+  updates: AquariumProfileWriteData | AquariumSetupData
 ) {
-  const { firebase, snapshot, data } = await requireAquariumProfileOwner(aquariumId);
+  const { firebase, snapshot, data } = await requireAquariumAccess(aquariumId, 'update');
   const updatedAt = new Date().toISOString();
   const nextData = {
     ...data,
@@ -539,7 +555,7 @@ export async function updateAquariumProfile(
 }
 
 export async function prepareAquariumDeletion(aquariumId: string) {
-  await requireAquariumProfileOwner(aquariumId);
+  await requireAquariumAccess(aquariumId, 'update');
   if (!functions) throw new Error('The trusted Firebase service is unavailable.');
 
   const idempotencyKey = `aquarium-deletion-${aquariumId}-${Date.now()}-${Math.random()
@@ -571,35 +587,11 @@ export async function prepareAquariumDeletion(aquariumId: string) {
   };
 }
 
-async function requireOwnedAquariumForControl(aquariumId: string) {
-  const firebase = requireFirebase();
-  const current = firebase.auth.currentUser;
-  if (!current) throw new Error('You must be logged in to control an aquarium.');
-  await assertProtectedEmailAccess(current);
-
-  const [profile, snapshot] = await Promise.all([
-    getCurrentUserProfile(current),
-    getDoc(doc(firebase.db, 'aquariums', aquariumId)),
-  ]);
-
-  if (profile.role === 'Admin') {
-    throw new Error('Administrators cannot control user aquariums.');
-  }
-  if (!snapshot.exists()) throw new Error('Aquarium not found.');
-
-  const data = snapshot.data() as Record<string, unknown>;
-  if (readString(data.ownerId) !== current.uid) {
-    throw new Error('You are not authorized to control this aquarium.');
-  }
-
-  return { firebase, profile, snapshot, data };
-}
-
 async function commitAquariumControlUpdate(
   aquariumId: string,
   updates: Record<string, unknown>
 ) {
-  const { firebase, snapshot, data } = await requireOwnedAquariumForControl(aquariumId);
+  const { firebase, snapshot, data } = await requireAquariumAccess(aquariumId, 'update');
   const updatedAt = new Date().toISOString();
   const nextData = {
     ...data,
@@ -634,6 +626,8 @@ export async function saveManualSystemStatus(
   aquariumId: string,
   status: ManualSystemStatus
 ) {
+  // A caretaker's device command is the record; manualStatus is owner-written (web parity).
+  if (getActiveMembership()?.role === 'caretaker') return null;
   return commitAquariumControlUpdate(aquariumId, { manualStatus: status });
 }
 
@@ -642,7 +636,9 @@ export async function syncDeviceControlProfile(
   profile: DeviceControlProfile
 ) {
   if (!rtdb) throw new Error('Realtime Database is unavailable.');
-  const { data } = await requireOwnedAquariumForControl(aquariumId);
+  // Caretakers send commands only; the control profile is owner-written (RTDB rules).
+  if (getActiveMembership()?.role === 'caretaker') return;
+  const { data } = await requireAquariumAccess(aquariumId, 'update');
   await set(ref(rtdb, `devices/${aquariumId}/control`), {
     ...profile, waterLevelProfile: getWaterLevelControl(data as LevelProfileInput),
   });
@@ -650,7 +646,7 @@ export async function syncDeviceControlProfile(
 
 async function syncWaterLevelProfile(aquariumId: string) {
   if (!rtdb) return;
-  const { data } = await requireOwnedAquariumForControl(aquariumId);
+  const { data } = await requireAquariumAccess(aquariumId, 'update');
   if (data.deviceId !== 'SAQ-7K3M-9R2X') return;
   const control = ref(rtdb, `devices/${aquariumId}/control`);
   if (!(await get(control)).exists()) return;
@@ -664,7 +660,7 @@ export async function publishDeviceCommand(options: {
   durationMs?: number;
 }) {
   if (!rtdb || !auth) throw new Error('Realtime Database is unavailable.');
-  const { profile } = await requireOwnedAquariumForControl(options.aquariumId);
+  const { profile } = await requireAquariumAccess(options.aquariumId, 'command');
   const requestedAt = Date.now();
   const payload = Object.fromEntries(
     Object.entries({
@@ -694,7 +690,7 @@ export function subscribeToControlProfile(
   let cancelled = false;
   let unsubscribe: (() => void) | undefined;
 
-  void requireOwnedAquariumForControl(aquariumId)
+  void requireAquariumAccess(aquariumId, 'view')
     .then(() => {
       if (cancelled || !rtdb) return;
       unsubscribe = onValue(
@@ -737,6 +733,33 @@ export function subscribeToControlProfile(
 
 
 
+// New firmware stamps telemetry with the RTDB server time. Phone clocks drift,
+// so freshness is judged on server time (same as the web's deviceService).
+let serverTimeOffsetUnsubscribe: (() => void) | null = null;
+let serverTimeOffsetSubscribers = 0;
+
+function retainServerTimeOffset() {
+  if (!rtdb) return () => undefined;
+  serverTimeOffsetSubscribers += 1;
+  if (!serverTimeOffsetUnsubscribe) {
+    serverTimeOffsetUnsubscribe = onValue(
+      ref(rtdb, '.info/serverTimeOffset'),
+      (snapshot) => setDeviceTelemetryClockOffsetMs(Number(snapshot.val() || 0)),
+      () => setDeviceTelemetryClockOffsetMs(0)
+    );
+  }
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    serverTimeOffsetSubscribers = Math.max(0, serverTimeOffsetSubscribers - 1);
+    if (serverTimeOffsetSubscribers === 0 && serverTimeOffsetUnsubscribe) {
+      serverTimeOffsetUnsubscribe();
+      serverTimeOffsetUnsubscribe = null;
+    }
+  };
+}
+
 export function subscribeToAquariumTelemetry(
   aquariumId: string,
   onData: (telemetry: DeviceTelemetry | null) => void,
@@ -749,23 +772,14 @@ export function subscribeToAquariumTelemetry(
 
   let cancelled = false;
   let unsubscribe: (() => void) | undefined;
+  const releaseOffset = retainServerTimeOffset();
 
   void (async () => {
     const current = auth.currentUser;
     if (!current) throw new Error('You must be logged in to view device data.');
     await assertProtectedEmailAccess(current);
 
-    const [profile, aquariumSnapshot] = await Promise.all([
-      getCurrentUserProfile(current),
-      getDoc(doc(db, 'aquariums', aquariumId)),
-    ]);
-    const aquariumOwnerId = aquariumSnapshot.exists()
-      ? readString(aquariumSnapshot.data().ownerId)
-      : '';
-
-    if (profile.role === 'Admin' || aquariumOwnerId !== profile.id) {
-      throw new Error('You are not authorized to view this aquarium device.');
-    }
+    await requireAquariumAccess(aquariumId, 'view');
     if (cancelled) return;
 
     unsubscribe = onValue(
@@ -782,6 +796,38 @@ export function subscribeToAquariumTelemetry(
   return () => {
     cancelled = true;
     unsubscribe?.();
+    releaseOffset();
+  };
+}
+
+/** commands/latest and commandAck/latest, for the pending → done / failed / no response status. */
+export function subscribeToCommandState(
+  aquariumId: string,
+  onData: (state: { command: DeviceCommand | null; ack: DeviceCommandAck | null }) => void
+) {
+  if (!rtdb) return () => undefined;
+  let command: DeviceCommand | null = null;
+  let ack: DeviceCommandAck | null = null;
+  const emit = () => onData({ command, ack });
+  const record = (value: unknown) =>
+    value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  const offCommand = onValue(ref(rtdb, `devices/${aquariumId}/commands/latest`), (snapshot) => {
+    const data = record(snapshot.val());
+    command = data && typeof data.commandId === 'string' && typeof data.requestedAt === 'number'
+      ? (data as unknown as DeviceCommand)
+      : null;
+    emit();
+  }, () => undefined);
+  const offAck = onValue(ref(rtdb, `devices/${aquariumId}/commandAck/latest`), (snapshot) => {
+    const data = record(snapshot.val());
+    ack = data && typeof data.commandId === 'string' && (data.status === 'done' || data.status === 'failed')
+      ? (data as unknown as DeviceCommandAck)
+      : null;
+    emit();
+  }, () => undefined);
+  return () => {
+    offCommand();
+    offAck();
   };
 }
 

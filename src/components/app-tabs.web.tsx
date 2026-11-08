@@ -23,10 +23,16 @@ export default function AppTabs() {
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="dashboard" href="/dashboard" asChild>
-            <TabButton>Dashboard</TabButton>
+            <TabButton>{profile?.role === 'Admin' ? 'Directory' : 'Tanks'}</TabButton>
           </TabTrigger>
-          <TabTrigger name="aquariums" href="/aquariums" asChild>
-            <TabButton>{profile?.role === 'Admin' ? 'Directory' : 'Aquariums'}</TabButton>
+          <TabTrigger name="alerts" href="/alerts" asChild>
+            <TabButton>Alerts</TabButton>
+          </TabTrigger>
+          <TabTrigger name="team" href="/team" asChild>
+            <TabButton>Team</TabButton>
+          </TabTrigger>
+          <TabTrigger name="settings" href="/settings" asChild>
+            <TabButton>Settings</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>

@@ -12,6 +12,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
+import { readPendingInvite } from '@/services/org-context';
 import { useTheme } from '@/hooks/use-theme';
 import { getFirebaseErrorMessage } from '@/services/firebase-service';
 
@@ -43,7 +44,8 @@ export default function VerifyEmailScreen() {
         return;
       }
 
-      router.replace('/dashboard');
+      // The invite token opened before sign-up survives verification (AsyncStorage).
+      router.replace((await readPendingInvite()) ? '/accept-invite' : '/dashboard');
     } catch (checkError) {
       setError(getFirebaseErrorMessage(checkError, 'Unable to check verification.'));
     } finally {

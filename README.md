@@ -1,47 +1,72 @@
 # SmartAqua Pro Mobile
 
-Mobile-friendly Expo SDK 57 application for the SmartAqua Pro aquarium monitoring and automation project.
+This is the mobile app for SmartAqua Pro, built with Expo SDK 57, React Native 0.86 and expo-router. It is the owner and caretaker companion to the web dashboard in [`smart-aqua-pro-v1`](https://github.com/gehleegian/smart-aqua-pro-v1). Both apps use the same Firebase Authentication, Cloud Firestore collections, Realtime Database paths, organization model, Cloud Functions and **the same rule engine**.
 
-The mobile app uses the same Firebase Authentication, Cloud Firestore collections, Realtime Database paths, user roles, and aquarium ownership rules as the web application.
+- `src/utils/monitoringAssessmentCore.ts` is a byte-identical copy of the web's core. Thresholds and IF-THEN rules are loaded from Firestore (`species`, `rules`), never bundled.
+- Classification and recommendations come from the server (the ingest function's `condition` summary and `recommendations`). The phone runs the same engine only as a fallback.
+- The app never generates or simulates sensor telemetry. Missing or invalid readings show as unavailable or "Sensor error".
 
-## Local setup
+What the app does, compared feature by feature with the web, is in [`docs/parity.md`](docs/parity.md).
 
-1. Install dependencies:
+## Setup
 
-   ```powershell
-   npm install
-   ```
+```bash
+npm ci
+cp .env.example .env     # only for builds against a real project; the emulator scripts don't need it
+```
 
-2. Copy `.env.example` to `.env` and enter the same Firebase web-app configuration used by `smart-aqua-pro-v1`.
+Native modules (camera, FCM push, the dev client) need a **development build**, not Expo Go.
 
-3. Start Expo:
+## Run against the web repo's emulators (recommended)
 
-   ```powershell
-   npm start
-   ```
+```bash
+# 1. web repo: emulators + seeded demo org "Davao Pet Shop"
+cd ../smart-aqua-pro-v1 && npm run demo -- --mfa-mock
 
-4. Open the project using Expo Go with SDK 57, an Android/iOS simulator, or the Expo web target.
+# 2. this repo: build and install the dev client on the Android emulator or phone
+npm run android:emulator
+#    or a standalone APK with the bundle embedded (no Metro):
+node scripts/build-apk.mjs emulator && adb install -r dist/smartaqua-pro-emulator.apk
+```
 
-## Firebase environment variables
+- Android emulator → host is `10.0.2.2` (the default). On a physical phone, set `EMULATOR_HOST=<computer LAN IP>`.
+- The emulator scripts refuse any project that is not `demo-*`, so a dev build cannot write to the live project.
+- The demo accounts and password are in the web repo's `docs/demo.md` (emulator only).
+- `node scripts/emulator-simulate-ack.mjs <aquariumId> done` acknowledges the latest command, as the firmware will. This is emulator only.
 
-The application expects these local variables:
+Full build steps, including the production APK and `google-services.json`, are in [`docs/build-android.md`](docs/build-android.md).
 
-- `EXPO_PUBLIC_FIREBASE_API_KEY`
-- `EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN`
-- `EXPO_PUBLIC_FIREBASE_PROJECT_ID`
-- `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET`
-- `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
-- `EXPO_PUBLIC_FIREBASE_APP_ID`
-- `EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID`
-- `EXPO_PUBLIC_FIREBASE_DATABASE_URL`
+## Environment variables (names only)
 
-The `.env` file is ignored by Git. Do not commit private keys, service-account files, passwords, or authentication tokens.
+| Name | Purpose |
+|---|---|
+| `EXPO_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_STORAGE_BUCKET`, `_MESSAGING_SENDER_ID`, `_APP_ID`, `_MEASUREMENT_ID`, `_DATABASE_URL` | Public Firebase web config (same values as the web app) |
+| `EXPO_PUBLIC_FIREBASE_FUNCTIONS_REGION` | Optional; default `asia-southeast1` (where every function is deployed) |
+| `EXPO_PUBLIC_USE_FIREBASE_EMULATORS` | `true` only for emulator builds (set by the scripts) |
+| `EXPO_PUBLIC_FIREBASE_EMULATOR_HOST` | Emulator host; default `10.0.2.2` on Android |
+| `EXPO_PUBLIC_MFA_TOTP_ENABLED` | Turns on TOTP enrollment against a real project (Identity Platform) |
+| `EXPO_PUBLIC_MFA_TOTP_MOCK` | Emulator-only TOTP mock (code `123456`) |
+| `EXPO_PUBLIC_INVITE_BASE_URL` | Web origin used in shared invite links (`https://…/invite/<token>`) |
+| `GOOGLE_SERVICES_JSON` | Build-time path to the Android `google-services.json` (never committed; `secrets/` also works) |
 
-## Role behavior
+Never commit `.env`, `google-services.json`, `GoogleService-Info.plist`, service accounts, keystores or tokens. `.gitignore` covers them.
 
-- User/Caretaker: sees only aquariums assigned to the authenticated account, subscribes only to those device paths, and can use the same manual and automation controls as the web application.
-- Administrator: sees account and aquarium ownership directory information only. Live readings and device controls are unavailable.
+## Checks
 
-Manual commands use the shared Realtime Database paths under `devices/{aquariumId}`. Automation settings remain in the aquarium Firestore document and are synchronized to the device control profile.
+```bash
+npm run typecheck
+npm run lint
+npm test                                   # Jest: mobile-only logic
+cd ../smart-aqua-pro-v1 && npm run test:mobile-parity \
+  && node --experimental-strip-types --test tests/integration/monitoring-assessment-parity.test.mjs
+```
 
-Missing device readings display as unavailable. The application does not generate mock or random telemetry.
+## Roles
+
+- **Owner:** every tank of the organization; profile, thresholds and schedules; team and invites; device claiming.
+- **Caretaker:** only assigned tanks; monitoring, alerts, recommendations, device commands and maintenance logging; no profile, threshold or schedule editing. The Firestore and RTDB rules enforce this, not just the UI.
+- **Platform administrator:** a read-only account and aquarium directory. The rules editor and org admin are web-only.
+
+## Hardware
+
+Everything that depends on the ESP32 still needs physical verification: sensor accuracy, relay switching, command acknowledgements from real firmware, and power-interruption detection.

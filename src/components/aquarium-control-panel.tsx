@@ -17,16 +17,21 @@ import { Spacing } from '@/constants/theme';
 import { useAquariumControl } from '@/hooks/use-aquarium-control';
 import { useTheme } from '@/hooks/use-theme';
 import type { Aquarium, AutomationSettings, SystemField, SystemMode } from '@/types/domain';
-import { formatAutomationTime } from '@/utils/aquarium-control';
+import { formatAutomationTime, hasSavedSchedule } from '@/utils/aquarium-control';
+import { CommandStatusLine } from '@/components/command-status';
+import { SCHEDULE_TIME_ZONE } from '@/utils/schedule';
 
 type Props = {
   aquarium: Aquarium;
   onChanged: () => void;
+  /** Owners edit the mode and schedules; caretakers send commands and view schedules (RTDB/Firestore rules). */
+  canEditSchedule: boolean;
 };
 
-export function AquariumControlPanel({ aquarium, onChanged }: Props) {
+export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: Props) {
   const theme = useTheme();
   const controls = useAquariumControl(aquarium, onChanged);
+  const savedSchedule = hasSavedSchedule(aquarium);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AutomationSettings>(controls.settings);
 
@@ -62,7 +67,7 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
         </View>
       ) : null}
 
-      <View style={[styles.segmented, { borderColor: theme.border }]}>
+      {canEditSchedule ? <View style={[styles.segmented, { borderColor: theme.border }]}>
         {(['manual', 'automation'] as SystemMode[]).map((mode) => {
           const active = controls.mode === mode;
           return (
@@ -82,7 +87,7 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
             </Pressable>
           );
         })}
-      </View>
+      </View> : null}
 
       <ThemedView type="backgroundElement" style={styles.controlCard}>
         <ThemedText type="smallBold">Manual controls</ThemedText>
@@ -100,6 +105,8 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
               </View>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={`${display.label} ${field}`}
+                testID={`control-${field}`}
                 disabled={display.disabled}
                 onPress={() => void controls.runManualAction(field)}
                 style={[
@@ -112,6 +119,7 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
             </View>
           );
         })}
+        <CommandStatusLine aquariumId={aquarium.id} />
       </ThemedView>
 
       <ThemedView type="backgroundElement" style={styles.controlCard}>
@@ -119,23 +127,30 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
           <View style={styles.flexOne}>
             <ThemedText type="smallBold">Automation schedule</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {controls.settings.enabled ? 'Enabled' : 'Disabled'}
+              {!savedSchedule ? 'No schedule set' : controls.settings.enabled ? 'Enabled' : 'Disabled'} · {SCHEDULE_TIME_ZONE} time
+              {canEditSchedule ? '' : ' · view only (owners edit schedules)'}
             </ThemedText>
           </View>
-          <Pressable
+          {canEditSchedule ? <Pressable
             accessibilityRole="button"
             disabled={controls.busy}
             onPress={openEditor}
             style={[styles.outlineButton, { borderColor: theme.border }, controls.busy && styles.disabled]}>
-            <ThemedText type="smallBold">Edit</ThemedText>
-          </Pressable>
+            <ThemedText type="smallBold">{savedSchedule ? 'Edit' : 'Set schedule'}</ThemedText>
+          </Pressable> : null}
         </View>
 
-        <ScheduleRow label="Feeding" value={controls.settings.feedingTimes.map(formatAutomationTime).join(', ')} />
-        <ScheduleRow label="Light" value={`${formatAutomationTime(controls.settings.lightOnTime)} – ${formatAutomationTime(controls.settings.lightOffTime)}`} />
-        <ScheduleRow label="Filtration" value={`${formatAutomationTime(controls.settings.filtrationStartTime)} for ${controls.settings.filtrationRuntimeHours}h`} />
+        {savedSchedule ? <>
+          <ScheduleRow label="Feeding" value={controls.settings.feedingTimes.map(formatAutomationTime).join(', ')} />
+          <ScheduleRow label="Light" value={`${formatAutomationTime(controls.settings.lightOnTime)} – ${formatAutomationTime(controls.settings.lightOffTime)}`} />
+          <ScheduleRow label="Filtration" value={`${formatAutomationTime(controls.settings.filtrationStartTime)} for ${controls.settings.filtrationRuntimeHours}h`} />
+        </> : (
+          <ThemedText type="small" themeColor="textSecondary">
+            The device runs no automatic feeding, lighting or filtration until an owner saves a schedule.
+          </ThemedText>
+        )}
 
-        <Pressable
+        {canEditSchedule && savedSchedule ? <Pressable
           accessibilityRole="button"
           disabled={controls.busy}
           onPress={() => void controls.toggleAutomation()}
@@ -147,7 +162,7 @@ export function AquariumControlPanel({ aquarium, onChanged }: Props) {
           <ThemedText type="smallBold" style={styles.whiteText}>
             {controls.settings.enabled ? 'Disable Automation' : 'Enable Automation'}
           </ThemedText>
-        </Pressable>
+        </Pressable> : null}
       </ThemedView>
 
       <ThemedText type="small" themeColor="textSecondary">

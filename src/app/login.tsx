@@ -16,7 +16,10 @@ import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
-import { getFirebaseErrorMessage } from '@/services/firebase-service';
+import { getCurrentUserProfile, getFirebaseErrorMessage, hasProtectedEmailAccess } from '@/services/firebase-service';
+import { mfaFlows } from '@/services/mfa-service';
+import { readPendingInvite } from '@/services/org-context';
+import { isMfaRequiredError } from '@/utils/mfa';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -26,6 +29,18 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(firebaseError);
+  // TOTP challenge (Sprint 5 MFA): the password step threw auth/multi-factor-auth-required.
+  const [challenge, setChallenge] = useState<ReturnType<typeof mfaFlows.startChallenge> | null>(null);
+  const [code, setCode] = useState('');
+
+  // A pending invite (opened from a link before signing in) is accepted next.
+  const goNext = async (verified: boolean) => {
+    if (!verified) {
+      router.replace('/verify-email');
+      return;
+    }
+    router.replace((await readPendingInvite()) ? '/accept-invite' : '/dashboard');
+  };
 
   const handleLogin = async () => {
     if (!email.trim() || !password) {
@@ -37,9 +52,33 @@ export default function LoginScreen() {
       setSubmitting(true);
       setError('');
       const profile = await signIn(email, password);
-      router.replace(profile ? '/dashboard' : '/verify-email');
+      await goNext(Boolean(profile));
     } catch (loginError) {
-      setError(getFirebaseErrorMessage(loginError, 'Unable to sign in.'));
+      if (isMfaRequiredError(loginError)) {
+        try {
+          setChallenge(mfaFlows.startChallenge(loginError));
+        } catch (challengeError) {
+          setError(getFirebaseErrorMessage(challengeError, 'Two-step verification is unavailable.'));
+        }
+      } else {
+        setError(getFirebaseErrorMessage(loginError, 'Unable to sign in.'));
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCode = async () => {
+    if (!challenge) return;
+    try {
+      setSubmitting(true);
+      setError('');
+      const credential = await mfaFlows.resolveChallenge(challenge, code);
+      const allowed = await hasProtectedEmailAccess(credential.user);
+      if (allowed) await getCurrentUserProfile(credential.user);
+      await goNext(allowed);
+    } catch (codeError) {
+      setError(getFirebaseErrorMessage(codeError, 'The code was not accepted.'));
     } finally {
       setSubmitting(false);
     }
@@ -60,8 +99,20 @@ export default function LoginScreen() {
           </View>
 
           <ThemedView type="panel" style={[styles.card, { borderColor: theme.border }]}>
-            <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" />
-            <Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry />
+            {challenge ? (
+              <>
+                <ThemedText type="smallBold">Two-step verification</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Enter the 6-digit code from your authenticator app ({challenge.hint.displayName || 'Authenticator app'}).
+                </ThemedText>
+                <Field label="Code" value={code} onChangeText={setCode} placeholder="123456" keyboardType="number-pad" maxLength={7} testID="mfa-code" />
+              </>
+            ) : (
+              <>
+                <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" testID="login-email" />
+                <Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry testID="login-password" />
+              </>
+            )}
 
             {error || verificationError ? (
               <View style={styles.errorBox}>
@@ -73,10 +124,11 @@ export default function LoginScreen() {
 
             <Pressable
               disabled={submitting || Boolean(firebaseError)}
-              onPress={() => void handleLogin()}
+              testID="login-submit"
+              onPress={() => void (challenge ? handleCode() : handleLogin())}
               style={({ pressed }) => [styles.primaryButton, (pressed || submitting || Boolean(firebaseError)) && styles.buttonDisabled]}>
               {submitting ? <ActivityIndicator color="#ffffff" /> : (
-                <ThemedText type="smallBold" style={styles.primaryButtonText}>Sign In</ThemedText>
+                <ThemedText type="smallBold" style={styles.primaryButtonText}>{challenge ? 'Verify code' : 'Sign In'}</ThemedText>
               )}
             </Pressable>
 
@@ -86,7 +138,7 @@ export default function LoginScreen() {
           </ThemedView>
 
           <Pressable onPress={() => router.replace('/')}>
-            <ThemedText type="small" themeColor="textSecondary">Back to landing page</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">Back</ThemedText>
           </Pressable>
         </View>
       </ScrollView>
