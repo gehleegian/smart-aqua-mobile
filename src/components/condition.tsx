@@ -7,6 +7,7 @@ import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } f
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Message, Muted, SeverityBadge, severityTone } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -54,7 +55,7 @@ export function ConditionPanel({
   };
   return (
     <Card
-      title="Condition"
+      title="Condition assessment"
       right={
         <View style={styles.badgeRow}>
           {assessment.draft ? <Badge label="Draft thresholds" tone="info" /> : null}
@@ -87,7 +88,9 @@ export function ConditionPanel({
           </View>
         </View>
       ))}
-      {assessment.ruleNotes.map((note) => <Muted key={note}>{note}</Muted>)}
+      <DisclosureCard title="Assessment limits and calibration" inset>
+        {assessment.ruleNotes.length ? assessment.ruleNotes.map((note) => <Muted key={note}>{note}</Muted>) : <Muted>No additional assessment notes.</Muted>}
+      </DisclosureCard>
     </Card>
   );
 }
@@ -123,18 +126,21 @@ export function NextCleaningCard({ cleaning, now }: { cleaning: CleaningSummary 
 }
 
 export function useRecommendations(aquariumId: string) {
-  const [items, setItems] = useState<Recommendation[]>([]);
-  const [error, setError] = useState('');
-  useEffect(
-    () => subscribeToRecommendations(aquariumId, (next) => { setItems(next); setError(''); }, (err) => setError(`Recommendations are unavailable (${err.message}).`)),
-    [aquariumId]
-  );
-  return { items, error };
+  const [snapshot, setSnapshot] = useState<{ aquariumId: string; items: Recommendation[]; error: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = subscribeToRecommendations(aquariumId,
+      (items) => { if (!cancelled) setSnapshot({ aquariumId, items, error: '' }); },
+      () => { if (!cancelled) setSnapshot({ aquariumId, items: [], error: 'Recommendations are unavailable.' }); });
+    return () => { cancelled = true; unsubscribe(); };
+  }, [aquariumId]);
+  const current = snapshot?.aquariumId === aquariumId ? snapshot : null;
+  return { items: current?.items ?? [], error: current?.error ?? '', loading: !current };
 }
 
 /** Pending recommendations. Applied opens the maintenance log (logging marks it applied); Dismiss only changes status. */
 export function RecommendationsPanel({ aquariumId, aquariumName }: { aquariumId: string; aquariumName: string }) {
-  const { items, error } = useRecommendations(aquariumId);
+  const { items, error, loading } = useRecommendations(aquariumId);
   const pending = items.filter((item) => item.status === 'pending');
   const [applying, setApplying] = useState<Recommendation | null>(null);
   const [savingId, setSavingId] = useState('');
@@ -154,10 +160,11 @@ export function RecommendationsPanel({ aquariumId, aquariumName }: { aquariumId:
   };
 
   return (
-    <Card title="Recommendations" right={<Muted>{pending.length} pending</Muted>}>
+    <DisclosureCard key={aquariumId} title="Recommendations" icon="assessment" testID="recommendations-toggle" maxHeight={420}
+      summary={loading ? 'Loading recommendations…' : error || `${pending.length} pending · review before applying`}>
       <Message text={error || actionError} tone="warning" />
       <Message text={notice} tone="success" />
-      {pending.length === 0 ? <Muted>No pending recommendations.</Muted> : null}
+      {loading ? <Muted>Loading recommendations…</Muted> : !error && pending.length === 0 ? <Muted>No pending recommendations.</Muted> : null}
       {pending.map((item) => (
         <View key={item.id} style={styles.recommendation} testID="recommendation">
           <View style={styles.rowBetween}>
@@ -190,7 +197,7 @@ export function RecommendationsPanel({ aquariumId, aquariumName }: { aquariumId:
           onLogged={setNotice}
         />
       ) : null}
-    </Card>
+    </DisclosureCard>
   );
 }
 

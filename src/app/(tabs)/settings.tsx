@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Linking, StyleSheet, Switch, View } from 'react-native';
 
 import { RoleBadge } from '@/components/org-switcher';
+import { AppIcon } from '@/components/app-icon';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { ThemedText } from '@/components/themed-text';
 import { Badge, Button, Card, Choice, Field, Message, Muted, Row, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -14,7 +16,7 @@ import { usingEmulators } from '@/firebase-emulators';
 import { currentUserFactors, mfaEnabled, mfaFlows, mfaMockMode } from '@/services/mfa-service';
 import { DEFAULT_PREFS, loadNotificationPrefs, saveNotificationPrefs, type NotificationPrefs } from '@/services/notification-prefs-service';
 import { useOrg } from '@/services/org-context';
-import { disablePush, enablePush, pushAvailability, pushEnabledHere, PUSH_UNAVAILABLE_TEXT } from '@/services/push-service';
+import { disablePush, enablePush, pushAvailability, pushEnabledHere, PUSH_UNAVAILABLE_TEXT, type PushAvailability } from '@/services/push-service';
 import { hasTotpFactor, type EnrolledFactor, type TotpSecretLike } from '@/utils/mfa';
 
 export default function SettingsScreen() {
@@ -22,15 +24,26 @@ export default function SettingsScreen() {
   const { profile, signOut } = useAuth();
   const { active } = useOrg();
   const isAdmin = profile?.role === 'Admin';
+  const theme = useTheme();
 
   return (
-    <Screen title="Settings" eyebrow={profile?.email ?? ''} tabInset>
+    <Screen title="Settings" eyebrow="Make it yours" tabInset>
       <Card title="Account" right={isAdmin ? <Badge label="Admin" tone="info" /> : <RoleBadge />}>
-        <Row label="Name" value={profile?.name ?? '—'} />
+        <View style={styles.account}>
+          <View style={[styles.avatar, { backgroundColor: theme.accentSoft }]}>
+            <ThemedText type="subtitle" style={{ color: theme.accent }}>{(profile?.name?.trim() || 'S').slice(0, 1).toUpperCase()}</ThemedText>
+          </View>
+          <View style={styles.flexOne}>
+            <ThemedText type="default" style={styles.accountName}>{profile?.name ?? 'SmartAqua user'}</ThemedText>
+            <Muted>{profile?.email ?? ''}</Muted>
+          </View>
+        </View>
         <Row label="Organization" value={active?.org.name ?? (isAdmin ? 'Platform administrator' : 'None yet')} />
         {usingEmulators ? <Badge label="Emulator build (demo data)" tone="warning" /> : null}
       </Card>
-      {!isAdmin ? <NotificationSettings /> : null}
+      {!isAdmin ? <NotificationSettings /> : (
+        <Card title="Notifications"><Muted>Aquarium push alerts are available for owners and assigned caretakers. Sign in with your aquarium user account to turn them on.</Muted></Card>
+      )}
       <MfaSettings />
       <Button label="Sign out" variant="secondary" onPress={() => void signOut().then(() => router.replace('/login'))} />
     </Screen>
@@ -42,14 +55,29 @@ function NotificationSettings() {
   const data = useMobileData(false);
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [enabledHere, setEnabledHere] = useState(false);
-  const [unavailable, setUnavailable] = useState('');
+  const [availability, setAvailability] = useState<PushAvailability | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: 'success' | 'danger' } | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
+    let request = 0;
     void loadNotificationPrefs().then(setPrefs).catch(() => undefined);
-    void pushAvailability().then((availability) => setUnavailable(availability.available ? '' : PUSH_UNAVAILABLE_TEXT[availability.reason]));
-    void pushEnabledHere().then(setEnabledHere);
+    const refresh = async () => {
+      const currentRequest = ++request;
+      try {
+        const next = await pushAvailability();
+        const enabled = next.available ? await pushEnabledHere() : false;
+        if (cancelled || currentRequest !== request) return;
+        setAvailability(next);
+        setEnabledHere(enabled);
+      } catch {
+        if (!cancelled && currentRequest === request) setMessage({ text: 'Push registration could not be checked. Please reopen Settings and try again.', tone: 'danger' });
+      }
+    };
+    void refresh();
+    const subscription = AppState.addEventListener('change', (state) => { if (state === 'active') void refresh(); });
+    return () => { cancelled = true; subscription.remove(); };
   }, []);
 
   const save = useCallback(async (next: NotificationPrefs) => {
@@ -72,21 +100,50 @@ function NotificationSettings() {
     } catch (error) {
       setMessage({ text: error instanceof Error ? error.message : 'Alerts could not be turned on.', tone: 'danger' });
     } finally {
+      void pushAvailability().then(setAvailability).catch(() => undefined);
+      setBusy(false);
+    }
+  };
+
+  const turnOff = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await disablePush();
+      setEnabledHere(false);
+      setMessage({ text: 'This phone will no longer receive alerts.', tone: 'success' });
+    } catch {
+      setMessage({ text: 'Registration could not be removed. Please try again.', tone: 'danger' });
+    } finally {
       setBusy(false);
     }
   };
 
   return (
     <Card title="Notifications">
+      <View style={styles.account}>
+        <View style={[styles.notificationIcon, { backgroundColor: theme.accentSoft }]}><AppIcon name="bell" /></View>
+        <View style={styles.flexOne}>
+          <ThemedText type="smallBold">Push alerts on this phone</ThemedText>
+          <Muted>Get updates even when the app is in the background.</Muted>
+        </View>
+      </View>
       <Message text={message?.text ?? ''} tone={message?.tone ?? 'info'} />
-      {unavailable ? <Muted>{unavailable}</Muted> : enabledHere ? (
+      {availability && !availability.available ? <Muted>{PUSH_UNAVAILABLE_TEXT[availability.reason]}</Muted> : null}
+      {enabledHere ? (
         <View style={styles.gap}>
           <Badge label="Alerts on for this phone" tone="success" />
-          <Button label="Turn off on this phone" variant="ghost" compact onPress={() => void disablePush().then(() => setMessage({ text: 'This phone will no longer receive alerts.', tone: 'success' }))} />
+          <Button label="Turn off on this phone" variant="ghost" compact busy={busy} onPress={() => void turnOff()} />
         </View>
       ) : (
-        <Button label="Turn on alerts" testID="turn-on-alerts" busy={busy} onPress={() => void turnOn()} />
+        <Button label="Turn on alerts" testID="turn-on-alerts" busy={busy} disabled={!availability?.available} onPress={() => void turnOn()} />
       )}
+      {availability && !availability.available && availability.reason === 'denied' ? (
+        <Button label="Open phone settings" testID="open-notification-settings" variant="secondary" onPress={() => {
+          void Linking.openSettings().catch(() => setMessage({ text: 'Open Android Settings → Apps → SmartAqua Pro → Notifications, then allow notifications.', tone: 'danger' }));
+        }} />
+      ) : null}
+      <DisclosureCard title="Alert preferences" summary="Severity, reminders and muted aquariums" inset>
       <ThemedText type="smallBold">Minimum severity</ThemedText>
       <Choice
         options={[{ value: 'warning', label: 'Warning and critical' }, { value: 'critical', label: 'Critical only' }]}
@@ -109,6 +166,7 @@ function NotificationSettings() {
         />
       ))}
       <Muted>The same preferences apply on the web. Alerts always stay visible in the app.</Muted>
+      </DisclosureCard>
     </Card>
   );
 }
@@ -199,7 +257,11 @@ function MfaSettings() {
 }
 
 const styles = StyleSheet.create({
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 52 },
+  account: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  notificationIcon: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  accountName: { fontWeight: '600' },
   flexOne: { flex: 1 },
   gap: { gap: Spacing.two },
 });

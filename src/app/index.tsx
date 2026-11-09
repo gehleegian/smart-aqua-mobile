@@ -1,9 +1,9 @@
 import { Redirect, useRouter } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { AppIcon } from '@/components/app-icon';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
@@ -17,15 +17,10 @@ export default function WelcomeScreen() {
   if (!loading && user && emailAccessAllowed) return <Redirect href="/dashboard" />;
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + Spacing.four, paddingBottom: insets.bottom + Spacing.four }]}>
+    <ScrollView contentContainerStyle={[styles.screen, { paddingTop: insets.top + Spacing.four, paddingBottom: insets.bottom + Spacing.four }]}>
       <View style={styles.hero}>
         <View style={[styles.logo, { backgroundColor: theme.accentSoft }]}>
-          <SymbolView
-            name={{ ios: 'drop.fill', android: 'water_drop', web: 'water_drop' }}
-            size={56}
-            tintColor={theme.accent}
-            weight="semibold"
-          />
+          <AppIcon name="water" size={56} />
         </View>
         <ThemedText type="title" style={styles.name}>
           SmartAqua Pro
@@ -38,14 +33,16 @@ export default function WelcomeScreen() {
       <View style={styles.actions}>
         <Pressable
           testID="onboarding-login"
+          accessibilityRole="button"
           onPress={() => router.push('/login')}
-          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
+          style={({ pressed }) => [styles.primaryButton, { backgroundColor: theme.accentStrong }, pressed && styles.pressed]}>
           <ThemedText type="smallBold" style={styles.primaryButtonText}>
             Log In
           </ThemedText>
         </Pressable>
         <Pressable
           testID="onboarding-signup"
+          accessibilityRole="button"
           hitSlop={8}
           onPress={() => router.push('/signup')}
           style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
@@ -54,18 +51,19 @@ export default function WelcomeScreen() {
           </ThemedText>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     paddingHorizontal: Spacing.three,
   },
   hero: {
     flex: 1,
+    minHeight: 360,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.three,
@@ -74,7 +72,7 @@ const styles = StyleSheet.create({
   logo: {
     width: 112,
     height: 112,
-    borderRadius: 56,
+    borderRadius: 36,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.two,
@@ -99,13 +97,14 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#0891b2',
   },
   primaryButtonText: {
     color: '#ffffff',
   },
   link: {
     alignSelf: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: Spacing.one,
   },
   pressed: {

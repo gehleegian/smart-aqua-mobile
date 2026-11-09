@@ -1,5 +1,6 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
-import { ImageBackground, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Colors } from '@/constants/theme';
 
 import { AppBootstrap } from '@/components/app-bootstrap';
 import { AuthProvider } from '@/context/auth-context';
@@ -7,21 +8,18 @@ import { AuthProvider } from '@/context/auth-context';
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <ThemeProvider value={DarkTheme}>
-        <ImageBackground
-          source={require('@/assets/images/aquarium-hero.jpg')}
-          style={styles.background}
-          imageStyle={styles.image}>
-          <View style={styles.overlay} />
-          <View style={styles.tint} />
+      <ThemeProvider value={{ ...DarkTheme, colors: { ...DarkTheme.colors,
+        background: Colors.dark.background, card: Colors.dark.panel,
+        primary: Colors.dark.accent, text: Colors.dark.text, border: Colors.dark.border } }}>
+        <View style={styles.background}>
           <AppBootstrap />
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: 'transparent' },
+              contentStyle: { backgroundColor: Colors.dark.background },
             }}
           />
-        </ImageBackground>
+        </View>
       </ThemeProvider>
     </AuthProvider>
   );
@@ -30,18 +28,6 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
   background: {
     flex: 1,
-    backgroundColor: '#0b1b2d',
-  },
-  image: {
-    opacity: 0.42,
-  },
-  overlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: '#0b1b2d',
-    opacity: 0.58,
-  },
-  tint: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(34, 211, 238, 0.08)',
+    backgroundColor: Colors.dark.background,
   },
 });

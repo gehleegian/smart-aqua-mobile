@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, formatDateTime, Muted, type BadgeTone } from '@/components/ui';
 import { subscribeToCommandState } from '@/services/firebase-service';
 import { commandLabel, subscribeToCommandLog, type CommandLogEntry } from '@/services/monitoring-service';
@@ -53,14 +54,22 @@ const LOG_STATUS_TEXT: Record<CommandLogEntry['status'], string> = {
 
 /** FR19 command history: who, when, and the device acknowledgement. */
 export function CommandHistory({ aquariumId }: { aquariumId: string }) {
-  const [entries, setEntries] = useState<CommandLogEntry[]>([]);
-  const [error, setError] = useState('');
-  useEffect(() => subscribeToCommandLog(aquariumId, setEntries, (err) => setError(`Command history is unavailable (${err.message}).`)), [aquariumId]);
-  if (error) return <Muted>{error}</Muted>;
-  if (entries.length === 0) return <Muted>No commands yet.</Muted>;
+  const [snapshot, setSnapshot] = useState<{ aquariumId: string; entries: CommandLogEntry[]; error: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = subscribeToCommandLog(aquariumId,
+      (entries) => { if (!cancelled) setSnapshot({ aquariumId, entries, error: '' }); },
+      () => { if (!cancelled) setSnapshot({ aquariumId, entries: [], error: 'Command history is unavailable.' }); });
+    return () => { cancelled = true; unsubscribe(); };
+  }, [aquariumId]);
+  const current = snapshot?.aquariumId === aquariumId ? snapshot : null;
+  const entries = current?.entries ?? [];
   return (
+    <DisclosureCard key={aquariumId} title="Command history" icon="history" testID="command-history-toggle" maxHeight={340}
+      summary={!current ? 'Loading history…' : current.error || `${entries.length} recent ${entries.length === 1 ? 'command' : 'commands'}`}>
     <View style={styles.list}>
-      {entries.slice(0, 10).map((entry) => (
+      {!current ? <Muted>Loading history…</Muted> : current.error ? <Muted>{current.error}</Muted> : entries.length === 0 ? <Muted>No commands sent yet.</Muted> : null}
+      {entries.map((entry) => (
         <View key={entry.id} style={styles.entry}>
           <View style={styles.row}>
             <ThemedText type="smallBold">{commandLabel(entry.type, entry.state)}</ThemedText>
@@ -75,6 +84,7 @@ export function CommandHistory({ aquariumId }: { aquariumId: string }) {
       ))}
       {entries.some((entry) => entry.status === 'no_response') ? <Muted>{NO_RESPONSE_EXPLANATION}</Muted> : null}
     </View>
+    </DisclosureCard>
   );
 }
 

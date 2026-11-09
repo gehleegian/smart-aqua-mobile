@@ -10,10 +10,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { getFirebaseErrorMessage } from '@/services/firebase-service';
@@ -21,6 +22,7 @@ import { getFirebaseErrorMessage } from '@/services/firebase-service';
 export default function SignupScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { firebaseError, signUp } = useAuth();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -57,10 +59,10 @@ export default function SignupScreen() {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
-      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.page}>
+      <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <View style={[styles.page, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
           <View style={styles.header}>
-            <ThemedText type="smallBold" style={{ color: theme.accent }}>USER / CARETAKER REGISTRATION</ThemedText>
+            <ThemedText type="smallBold" style={{ color: theme.accent }}>JOIN SMARTAQUA PRO</ThemedText>
             <ThemedText type="title" style={styles.title}>Create account</ThemedText>
             <ThemedText themeColor="textSecondary">Your mobile and web access use the same Firebase account.</ThemedText>
           </View>
@@ -79,15 +81,16 @@ export default function SignupScreen() {
 
             <Pressable
               disabled={submitting || Boolean(firebaseError)}
+              accessibilityRole="button"
               onPress={() => void handleSignup()}
-              style={({ pressed }) => [styles.primaryButton, (pressed || submitting || Boolean(firebaseError)) && styles.buttonDisabled]}>
+              style={({ pressed }) => [styles.primaryButton, { backgroundColor: theme.accentStrong }, (pressed || submitting || Boolean(firebaseError)) && styles.buttonDisabled]}>
               {submitting ? <ActivityIndicator color="#ffffff" /> : (
                 <ThemedText type="smallBold" style={styles.primaryButtonText}>Create Account</ThemedText>
               )}
             </Pressable>
 
-            <Pressable onPress={() => router.replace('/login')} style={styles.textButton}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>Already have an account? Sign in</ThemedText>
+            <Pressable accessibilityRole="button" onPress={() => router.replace('/login')} style={styles.textButton}>
+              <ThemedText type="smallBold" style={{ color: theme.accent, textAlign: 'center' }}>Already have an account? Sign in</ThemedText>
             </Pressable>
           </ThemedView>
         </View>
@@ -103,7 +106,7 @@ function Field({ label, ...props }: FieldProps) {
   return (
     <View style={styles.field}>
       <ThemedText type="smallBold">{label}</ThemedText>
-      <TextInput {...props} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]} />
+      <TextInput accessibilityLabel={label} {...props} placeholderTextColor={theme.textSecondary} style={[styles.input, { color: theme.text, backgroundColor: theme.background, borderColor: theme.border }]} />
     </View>
   );
 }
@@ -111,15 +114,15 @@ function Field({ label, ...props }: FieldProps) {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   scrollContent: { flexGrow: 1, justifyContent: 'center' },
-  page: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', paddingHorizontal: Spacing.three, paddingTop: 64, paddingBottom: BottomTabInset + Spacing.four, gap: Spacing.three },
-  header: { gap: Spacing.one },
-  title: { fontSize: 34, lineHeight: 40 },
-  card: { borderWidth: 1, borderRadius: 22, padding: Spacing.three, gap: Spacing.three },
+  page: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 24, gap: 24 },
+  header: { gap: 10 },
+  title: { fontSize: 32, lineHeight: 40, letterSpacing: -0.8 },
+  card: { borderWidth: 1, borderRadius: 22, padding: 20, gap: 18 },
   field: { gap: Spacing.two },
-  input: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16 },
+  input: { minHeight: 52, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16 },
   errorBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(248, 113, 113, 0.1)' },
-  primaryButton: { minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0891b2' },
+  primaryButton: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   primaryButtonText: { color: '#ffffff' },
   buttonDisabled: { opacity: 0.55 },
-  textButton: { alignItems: 'center', paddingVertical: Spacing.two },
+  textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.two },
 });

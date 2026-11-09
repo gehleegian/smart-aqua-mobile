@@ -92,6 +92,29 @@ Upgrading a phone that has a **debug-signed** build installed: Android refuses t
 
 ## 3. Development build (live reload)
 
+### Live Firebase push testing (Android, not Expo Go)
+
+Expo Go cannot receive Android remote push on SDK 53+. Use a SmartAqua development build. The local `secrets/google-services.json` has been downloaded for the existing `com.smartaqua.pro` Android app in `practice-smartaqua` (gitignored). Keep the native file and `.env` pointed at the same project; app config rejects mismatches.
+
+With an Android phone connected for USB debugging:
+
+```powershell
+# Uses the live Firebase values from .env, not the emulator wrapper.
+npx expo run:android
+# For subsequent JS-only sessions:
+npx expo start --dev-client --lan
+```
+
+Open the installed **SmartAqua Pro** development app, not Expo Go. Sign in, choose Settings → Turn on alerts, and allow notifications. Android 13+ needs this permission; the app creates its high-importance `default` channel first. A permission grant alone is not considered successful registration: the token document must be saved for the signed-in user. Registration refreshes on launch, resume and token rotation; turning alerts off persists and deletes the token.
+
+If Android reports `denied` but `canAskAgain` is true, **Turn on alerts** remains available to request permission. If another prompt is blocked, Settings keeps the disabled button visible and offers **Open phone settings**; allow notifications under Android's app notification settings, then return to SmartAqua. The app refreshes permission/registration status on resume. Platform admins see an explanation instead of aquarium push controls; recipient roles and authorization are unchanged.
+
+If building without a connected phone, run `.\gradlew.bat :app:assembleDebug -PreactNativeArchitectures=arm64-v8a` from the `android` folder. It produces `android/app/build/outputs/apk/debug/app-debug.apk` for ARM64 phones. This is a **development APK**, requires Metro, and is not a signed production release. Do not uninstall an existing app to work around a signature mismatch without backing up and approving the loss of local app data.
+
+For verification, send one neutral test to the newly registered native token, then confirm a foreground banner and a background notification on that phone. An FCM message ID by itself does not prove receipt. No telemetry or aquarium alert records need to be changed for this test.
+
+### Firebase emulator development
+
 ```bash
 npm run android:emulator     # expo run:android against the emulators (dev client)
 npm run start:emulator       # Metro only, if the dev client is already installed

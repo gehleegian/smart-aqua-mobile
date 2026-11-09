@@ -10,29 +10,31 @@ import { Pressable, View, StyleSheet } from 'react-native';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
+import { AppIcon, type AppIconName } from './app-icon';
 
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function AppTabs() {
   const { profile } = useAuth();
 
   return (
-    <Tabs>
-      <TabSlot style={{ height: '100%' }} />
+    <Tabs style={{ flex: 1 }}>
+      <TabSlot style={{ flex: 1 }} />
       <TabList asChild>
         <CustomTabList>
           <TabTrigger name="dashboard" href="/dashboard" asChild>
-            <TabButton>{profile?.role === 'Admin' ? 'Directory' : 'Tanks'}</TabButton>
+            <TabButton icon="fish">{profile?.role === 'Admin' ? 'Directory' : 'Tanks'}</TabButton>
           </TabTrigger>
           <TabTrigger name="alerts" href="/alerts" asChild>
-            <TabButton>Alerts</TabButton>
+            <TabButton icon="bell">Alerts</TabButton>
           </TabTrigger>
-          <TabTrigger name="team" href="/team" asChild>
-            <TabButton>Team</TabButton>
-          </TabTrigger>
+          {profile?.role !== 'Admin' ? <TabTrigger name="team" href="/team" asChild>
+            <TabButton icon="team">Team</TabButton>
+          </TabTrigger> : null}
           <TabTrigger name="settings" href="/settings" asChild>
-            <TabButton>Settings</TabButton>
+            <TabButton icon="settings">Settings</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
@@ -40,12 +42,15 @@ export default function AppTabs() {
   );
 }
 
-export function TabButton({ children, isFocused, ...props }: TabTriggerSlotProps) {
+export function TabButton({ children, isFocused, icon, ...props }: TabTriggerSlotProps & { icon: AppIconName }) {
+  const theme = useTheme();
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable {...props} accessibilityRole="tab" accessibilityState={{ selected: isFocused }}
+      style={({ pressed }) => [styles.tab, pressed && styles.pressed]}>
       <ThemedView
         type={isFocused ? 'backgroundSelected' : 'backgroundElement'}
         style={styles.tabButtonView}>
+        <AppIcon name={icon} size={22} color={isFocused ? theme.accent : theme.textSecondary} />
         <ThemedText type="small" themeColor={isFocused ? 'text' : 'textSecondary'}>
           {children}
         </ThemedText>
@@ -58,10 +63,6 @@ export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>
       <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <ThemedText type="smallBold" style={styles.brandText}>
-          SmartAqua Pro
-        </ThemedText>
-
         {props.children}
       </ThemedView>
     </View>
@@ -71,31 +72,33 @@ export function CustomTabList(props: TabListProps) {
 const styles = StyleSheet.create({
   tabListContainer: {
     position: 'absolute',
+    bottom: 0,
     width: '100%',
-    padding: Spacing.three,
+    padding: Spacing.two,
     justifyContent: 'center',
     alignItems: 'center',
     flexDirection: 'row',
   },
   innerContainer: {
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    padding: 6,
+    borderRadius: 22,
     flexDirection: 'row',
     alignItems: 'center',
-    flexGrow: 1,
-    gap: Spacing.two,
+    width: '100%',
+    gap: 4,
     maxWidth: MaxContentWidth,
   },
-  brandText: {
-    marginRight: 'auto',
-  },
+  tab: { flex: 1, minWidth: 0 },
   pressed: {
     opacity: 0.7,
   },
   tabButtonView: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.three,
+    minHeight: 60,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+    gap: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
   },
 });

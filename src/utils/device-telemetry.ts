@@ -43,10 +43,10 @@ function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** Same gate as the web: fresh, with finite temperature and water level, or null. */
+/** Same gate as the web: fresh, with numeric readings or explicit sensor faults. */
 export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | undefined, now = Date.now(), profile?: LevelProfileInput) {
   if (getDeviceTelemetryState(telemetry, now) !== 'live' || !telemetry) return null;
-  if (!finite(telemetry.temperatureC) ||
+  if ((telemetry.temperatureReadingValid !== false && !finite(telemetry.temperatureC)) ||
       (telemetry.waterLevelReadingValid !== false && !finite(telemetry.waterLevelPercent))) return null;
 
   const raw = telemetry as unknown as Record<string, unknown>;
@@ -61,7 +61,7 @@ export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | un
   const powerStatus = derivePowerStatus(raw);
 
   return {
-    temperatureC: telemetry.temperatureC,
+    temperatureC: validity.temperature.status === 'valid' ? telemetry.temperatureC! : NaN,
     waterLevelPercent: levelValid ? telemetry.waterLevelPercent! : NaN,
     hasFreshWaterLevelTelemetry: levelValid,
     waterLevelMessage: !level.valid ? level.message : validity.waterLevel.reason || level.message,
