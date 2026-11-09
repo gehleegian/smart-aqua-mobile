@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 
 import { LineChart } from '@/components/line-chart';
 import { Card, Choice, Loading, Message, Muted, Screen } from '@/components/ui';
@@ -51,19 +51,20 @@ export default function HistoryScreen() {
       {points === null ? <Loading label="Loading readings…" /> : points.length === 0 ? (
         <Card><Muted>No stored readings in this period. Readings are stored by the server every 5 minutes, and immediately when a condition changes.</Muted></Card>
       ) : (
-        <Card>
+        <Fragment>
           {SERIES.map((series) => (
+            <Card key={series.key}>
             <LineChart
-              key={series.key}
               title={series.title}
               unit={series.unit}
               start={window.start}
               end={window.end}
               points={points.map((point) => ({ x: point.recordedAtEpoch, y: point[series.key] }))}
             />
+            </Card>
           ))}
           <Muted>Gaps are missing or invalid readings; nothing is filled in.</Muted>
-        </Card>
+        </Fragment>
       )}
     </Screen>
   );

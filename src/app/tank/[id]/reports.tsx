@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Loading, Message, Muted, Row, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { generateReport, listReports, manilaDateKey, reportFileUrl, type GeneratedReport, type ReportType } from '@/services/history-reports-service';
@@ -106,8 +107,9 @@ export default function ReportsScreen() {
         <Muted>Reports are built on the server from stored readings, alerts, recommendations, maintenance and commands.</Muted>
       </Card>
 
+      {selected ? <ReportSummary report={selected} /> : null}
       {reports === null ? <Loading label="Loading reports…" /> : reports.length === 0 ? <Card><Muted>No reports yet.</Muted></Card> : (
-        <Card title="Reports for this tank">
+        <DisclosureCard key={id} title="Saved reports" summary={`${reports.length} available · summaries, PDF and CSV`} icon="assessment" maxHeight={440}>
           {reports.map((report) => (
             <View key={report.id} style={styles.item}>
               <View style={styles.rowBetween}>
@@ -122,10 +124,9 @@ export default function ReportsScreen() {
               </View>
             </View>
           ))}
-        </Card>
+        </DisclosureCard>
       )}
 
-      {selected ? <ReportSummary report={selected} /> : null}
     </Screen>
   );
 }
@@ -165,8 +166,8 @@ function ReportSummary({ report }: { report: GeneratedReport }) {
 }
 
 const styles = StyleSheet.create({
-  item: { gap: 4, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2a5275' },
+  item: { gap: 10, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#24434d' },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flexOne: { flex: 1 },
-  buttons: { flexDirection: 'row', gap: Spacing.two, paddingTop: 4 },
+  buttons: { flexDirection: 'row', gap: 6, paddingTop: 4 },
 });

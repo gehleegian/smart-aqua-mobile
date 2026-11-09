@@ -14,9 +14,10 @@ import {
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { AssessmentSeverity } from '@/utils/monitoringAssessmentCore';
@@ -42,31 +43,35 @@ export function Screen({
 }) {
   const theme = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   return (
-    <>
+    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.screen, { backgroundColor: theme.background }]}>
       <Stack.Screen options={{ headerShown: false }} />
+      <View style={[styles.header, { borderBottomColor: theme.border }]}>
+        {back ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" style={styles.backButton}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/dashboard'))}>
+            <AppIcon name="back" color={theme.text} />
+          </Pressable>
+        ) : null}
+        <View style={styles.headerCopy}>
+          {eyebrow ? <ThemedText type="smallBold" style={[styles.eyebrow, { color: theme.textSecondary }]}>{eyebrow}</ThemedText> : null}
+          <ThemedText type="subtitle" accessibilityRole="header" style={styles.screenTitle}>{title}</ThemedText>
+        </View>
+        {right ? <View style={styles.headerRight}>{right}</View> : null}
+      </View>
       <ScrollView
         style={styles.screen}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.scroll, tabInset ? { paddingBottom: BottomTabInset + Spacing.four } : null]}
+        keyboardDismissMode="on-drag"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scroll, { paddingBottom: (tabInset ? BottomTabInset : insets.bottom) + Spacing.four }]}
         refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.accent} /> : undefined}>
-        <SafeAreaView edges={['top']} style={styles.page}>
-          <View style={styles.header}>
-            <View style={styles.headerCopy}>
-              {back ? (
-                <Pressable accessibilityRole="button" onPress={() => (router.canGoBack() ? router.back() : router.replace('/dashboard'))} hitSlop={12}>
-                  <ThemedText type="smallBold" style={{ color: theme.accent }}>‹ Back</ThemedText>
-                </Pressable>
-              ) : null}
-              {eyebrow ? <ThemedText type="smallBold" style={{ color: theme.accent }}>{eyebrow}</ThemedText> : null}
-              <ThemedText type="subtitle" accessibilityRole="header">{title}</ThemedText>
-            </View>
-            {right}
-          </View>
+        <View style={styles.page}>
           {children}
-        </SafeAreaView>
+        </View>
       </ScrollView>
-    </>
+    </SafeAreaView>
   );
 }
 
@@ -77,7 +82,7 @@ export function Card({ title, right, children, style }: { title?: string; right?
       {title || right ? (
         <View style={styles.cardHeader}>
           {title ? <ThemedText type="default" style={styles.cardTitle}>{title}</ThemedText> : <View />}
-          {right}
+          {right ? <View style={styles.cardRight}>{right}</View> : null}
         </View>
       ) : null}
       {children}
@@ -123,7 +128,7 @@ export function Button({
         { backgroundColor: background, borderColor: border, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
       ]}>
       {busy ? <ActivityIndicator color="#ffffff" /> : (
-        <ThemedText type="smallBold" style={{ color: variant === 'primary' || variant === 'danger' ? '#ffffff' : theme.text }}>{label}</ThemedText>
+        <ThemedText type="smallBold" style={{ color: variant === 'primary' || variant === 'danger' ? '#ffffff' : theme.text, textAlign: 'center', flexShrink: 1 }}>{label}</ThemedText>
       )}
     </Pressable>
   );
@@ -135,7 +140,7 @@ export function Badge({ label, tone = 'neutral', icon }: { label: string; tone?:
   const theme = useTheme();
   const color = tone === 'success' ? theme.success : tone === 'warning' ? theme.warning : tone === 'danger' ? theme.danger : tone === 'info' ? theme.accent : theme.textSecondary;
   return (
-    <View style={[styles.badge, { borderColor: color }]} accessible accessibilityLabel={label}>
+    <View style={[styles.badge, { borderColor: `${color}40`, backgroundColor: `${color}12` }]} accessible accessibilityLabel={label}>
       <ThemedText type="smallBold" style={[styles.badgeText, { color }]}>{icon ? `${icon} ` : ''}{label}</ThemedText>
     </View>
   );
@@ -158,7 +163,7 @@ export function Message({ text, tone = 'info' }: { text: string; tone?: 'info' |
   const color = tone === 'success' ? theme.success : tone === 'warning' ? theme.warning : tone === 'danger' ? theme.danger : theme.accent;
   if (!text) return null;
   return (
-    <View style={[styles.message, { borderColor: color }]} accessibilityRole="alert">
+    <View style={[styles.message, { borderColor: `${color}50`, backgroundColor: `${color}0d` }]} accessibilityRole="alert">
       <ThemedText type="small" style={{ color }}>{text}</ThemedText>
     </View>
   );
@@ -203,8 +208,8 @@ export function Choice<T extends string>({
             accessibilityState={{ selected, disabled }}
             disabled={disabled}
             onPress={() => onChange(option.value)}
-            style={[styles.choice, { borderColor: selected ? theme.accent : theme.border, backgroundColor: selected ? theme.backgroundSelected : 'transparent' }]}>
-            <ThemedText type="smallBold" style={{ color: selected ? theme.accent : theme.text }}>{option.label}</ThemedText>
+            style={[styles.choice, { borderColor: selected ? theme.accent : theme.border, backgroundColor: selected ? theme.backgroundSelected : theme.panel, opacity: disabled ? 0.5 : 1 }]}>
+            <ThemedText type="smallBold" style={{ color: selected ? theme.accent : theme.text, textAlign: 'center', flexShrink: 1 }}>{option.label}</ThemedText>
           </Pressable>
         );
       })}
@@ -238,13 +243,29 @@ export function Muted({ children }: { children: ReactNode }) {
   return <ThemedText type="small" themeColor="textSecondary">{children}</ThemedText>;
 }
 
+export function NavigationRow({ title, subtitle, icon, onPress }: {
+  title: string; subtitle?: string; icon: AppIconName; onPress: () => void;
+}) {
+  const theme = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
+    style={({ pressed }) => [styles.navigationRow, { opacity: pressed ? 0.65 : 1 }]}>
+    <View style={[styles.iconTile, { backgroundColor: theme.accentSoft }]}><AppIcon name={icon} /></View>
+    <View style={styles.rowCopy}>
+      <ThemedText type="smallBold">{title}</ThemedText>
+      {subtitle ? <Muted>{subtitle}</Muted> : null}
+    </View>
+    <AppIcon name="chevron" size={18} color={theme.textSecondary} />
+  </Pressable>;
+}
+
 export function formatDateTime(epoch: number | null | undefined) {
   if (typeof epoch !== 'number' || !Number.isFinite(epoch) || epoch <= 0) return '—';
   return new Date(epoch).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
 export function formatRelative(epoch: number, now = Date.now()) {
-  const seconds = Math.round((now - epoch) / 1000);
+  if (!Number.isFinite(epoch) || epoch <= 0) return 'Not available';
+  const seconds = Math.max(0, Math.round((now - epoch) / 1000));
   if (seconds < 60) return 'just now';
   if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} h ago`;
@@ -252,24 +273,31 @@ export function formatRelative(epoch: number, now = Date.now()) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: 'transparent' },
+  screen: { flex: 1 },
   scroll: { flexGrow: 1, alignItems: 'center', paddingBottom: Spacing.five },
-  page: { width: '100%', maxWidth: MaxContentWidth, paddingHorizontal: Spacing.three, gap: Spacing.three, paddingTop: Spacing.two },
-  header: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: Spacing.two, paddingTop: Spacing.two },
-  headerCopy: { flex: 1, gap: Spacing.one },
-  card: { borderWidth: 1, borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  cardTitle: { fontWeight: '700' },
-  button: { minHeight: 46, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.three },
-  buttonCompact: { minHeight: 38, paddingHorizontal: Spacing.two },
-  badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, alignSelf: 'flex-start' },
-  badgeText: { fontSize: 12, letterSpacing: 0.3 },
-  message: { borderWidth: 1, borderRadius: 12, padding: Spacing.two },
-  field: { gap: Spacing.one },
-  input: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, fontSize: 16 },
+  page: { width: '100%', maxWidth: MaxContentWidth, paddingHorizontal: Spacing.three, gap: Spacing.three, paddingTop: Spacing.three },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 16, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  headerCopy: { flex: 1, minWidth: 0, gap: 3 },
+  headerRight: { flexShrink: 1, maxWidth: '42%', alignItems: 'flex-end' },
+  screenTitle: { fontSize: 24, lineHeight: 30, letterSpacing: -0.5 },
+  eyebrow: { fontSize: 11, lineHeight: 16, letterSpacing: 0.6 },
+  backButton: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', marginLeft: -8 },
+  card: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 14 },
+  cardHeader: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  cardTitle: { fontWeight: '600', flexShrink: 1 },
+  cardRight: { flexShrink: 1, maxWidth: '100%' },
+  button: { minHeight: 50, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.three, paddingVertical: 10 },
+  buttonCompact: { minHeight: 44, paddingHorizontal: 14 },
+  badge: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, alignSelf: 'flex-start', flexShrink: 1, maxWidth: '100%' },
+  badgeText: { fontSize: 11, lineHeight: 16, letterSpacing: 0.15 },
+  message: { borderWidth: 1, borderRadius: 14, padding: 14 },
+  field: { gap: 8 },
+  input: { minHeight: 50, borderWidth: 1, borderRadius: 14, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 16 },
   choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  choice: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, minHeight: 40, justifyContent: 'center' },
+  choice: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, minHeight: 44, justifyContent: 'center', maxWidth: '100%', flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, paddingVertical: Spacing.one },
   rowCopy: { flex: 1, gap: 2 },
   loading: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.four },
+  navigationRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 6 },
+  iconTile: { height: 40, width: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

@@ -19,6 +19,7 @@ import { useTheme } from '@/hooks/use-theme';
 import type { Aquarium, AutomationSettings, SystemField, SystemMode } from '@/types/domain';
 import { formatAutomationTime, hasSavedSchedule } from '@/utils/aquarium-control';
 import { CommandStatusLine } from '@/components/command-status';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { SCHEDULE_TIME_ZONE } from '@/utils/schedule';
 
 type Props = {
@@ -46,12 +47,12 @@ export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: P
   };
 
   return (
-    <View style={[styles.panel, { borderColor: theme.border }]}>
+    <View style={[styles.panel, { borderColor: theme.border, backgroundColor: theme.panel }]}>
       <View style={styles.sectionHeader}>
         <View style={styles.flexOne}>
           <ThemedText type="default" style={styles.sectionTitle}>Device controls</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Commands are sent only to this aquarium&apos;s registered device path.
+            Manage this aquarium&apos;s equipment.
           </ThemedText>
         </View>
         <View style={[styles.modeBadge, { backgroundColor: theme.accentSoft }]}>
@@ -74,6 +75,7 @@ export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: P
             <Pressable
               key={mode}
               accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled: controls.busy }}
               disabled={controls.busy}
               onPress={() => void controls.changeMode(mode)}
               style={[
@@ -89,10 +91,10 @@ export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: P
         })}
       </View> : null}
 
-      <ThemedView type="backgroundElement" style={styles.controlCard}>
+      <View style={styles.controlCard}>
         <ThemedText type="smallBold">Manual controls</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          Manual controls work while automation is enabled. Light and filter overrides last until the next scheduled change. Schedules use UTC+8.
+          Overrides last until the next scheduled change, including in Automation mode.
         </ThemedText>
 
         {(['feeder', 'light', 'filter'] as SystemField[]).map((field) => {
@@ -108,6 +110,7 @@ export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: P
                 accessibilityLabel={`${display.label} ${field}`}
                 testID={`control-${field}`}
                 disabled={display.disabled}
+                accessibilityState={{ disabled: display.disabled }}
                 onPress={() => void controls.runManualAction(field)}
                 style={[
                   styles.compactButton,
@@ -120,9 +123,10 @@ export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: P
           );
         })}
         <CommandStatusLine aquariumId={aquarium.id} />
-      </ThemedView>
+      </View>
 
-      <ThemedView type="backgroundElement" style={styles.controlCard}>
+      <DisclosureCard title="Automation schedule" icon="calendar" inset
+        summary={`${!savedSchedule ? 'Not set' : controls.settings.enabled ? 'Enabled' : 'Disabled'} · ${SCHEDULE_TIME_ZONE}`}>
         <View style={styles.sectionHeader}>
           <View style={styles.flexOne}>
             <ThemedText type="smallBold">Automation schedule</ThemedText>
@@ -159,11 +163,11 @@ export function AquariumControlPanel({ aquarium, onChanged, canEditSchedule }: P
             { backgroundColor: controls.settings.enabled ? theme.warning : theme.success },
             controls.busy && styles.disabled,
           ]}>
-          <ThemedText type="smallBold" style={styles.whiteText}>
+          <ThemedText type="smallBold" style={{ color: theme.background }}>
             {controls.settings.enabled ? 'Disable Automation' : 'Enable Automation'}
           </ThemedText>
         </Pressable> : null}
-      </ThemedView>
+      </DisclosureCard>
 
       <ThemedText type="small" themeColor="textSecondary">
         Physical operation still depends on an online ESP32 and correctly wired equipment.
@@ -329,7 +333,7 @@ function TimeInput({ label, value, onChange }: { label: string; value: string; o
 }
 
 const styles = StyleSheet.create({
-  panel: { borderTopWidth: 1, paddingTop: Spacing.three, gap: Spacing.three },
+  panel: { borderWidth: 1, borderRadius: 20, padding: 18, gap: 18 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   sectionTitle: { fontWeight: '700' },
   flexOne: { flex: 1 },
@@ -339,18 +343,18 @@ const styles = StyleSheet.create({
   segment: { flex: 1, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
   whiteText: { color: '#ffffff' },
   disabled: { opacity: 0.45 },
-  controlCard: { borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
+  controlCard: { gap: 12 },
   controlRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },
   capitalize: { textTransform: 'capitalize' },
-  compactButton: { minWidth: 104, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center' },
-  outlineButton: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, alignItems: 'center' },
-  fullButton: { borderRadius: 13, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center' },
+  compactButton: { minWidth: 96, maxWidth: '48%', minHeight: 48, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
+  outlineButton: { borderWidth: 1, borderRadius: 12, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  fullButton: { borderRadius: 14, minHeight: 50, paddingVertical: 13, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   scheduleRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.three },
   scheduleValue: { flex: 1, textAlign: 'right' },
   modalScreen: { flex: 1 },
   modalSafeArea: { flex: 1 },
-  modalContent: { padding: Spacing.three, gap: Spacing.three },
-  modalTitle: { fontSize: 27, lineHeight: 34 },
+  modalContent: { padding: Spacing.three, gap: Spacing.three, width: '100%', maxWidth: 680, alignSelf: 'center' },
+  modalTitle: { fontSize: 24, lineHeight: 30 },
   formCard: { borderWidth: 1, borderRadius: 18, padding: Spacing.three, gap: Spacing.three },
   timeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   inputGroup: { gap: Spacing.one },

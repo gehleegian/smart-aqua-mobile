@@ -388,6 +388,7 @@ function ProfileField({ label, compact = false, editable = true, ...props }: Fie
     <View style={compact ? styles.compactField : styles.field}>
       <ThemedText type="smallBold">{label}</ThemedText>
       <TextInput
+        accessibilityLabel={label}
         {...props}
         editable={editable}
         placeholderTextColor={theme.textSecondary}
@@ -425,13 +426,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
-  closeButton: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10 },
-  content: { gap: Spacing.three, padding: Spacing.three, paddingBottom: 48 },
+  closeButton: { borderRadius: 12, borderWidth: 1, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10 },
+  content: { gap: Spacing.three, padding: Spacing.three, paddingBottom: 48, width: '100%', maxWidth: 680, alignSelf: 'center' },
   message: { borderRadius: 10, borderWidth: 1, padding: Spacing.three },
-  section: { gap: Spacing.two },
+  section: { gap: 14, borderRadius: 20, padding: 16, backgroundColor: '#0d2a35', borderColor: '#24434d', borderWidth: 1 },
   field: { gap: 6, width: '100%' },
   compactField: { flex: 1, gap: 6, minWidth: 0 },
-  twoColumnRow: { flexDirection: 'row', gap: Spacing.two },
+  twoColumnRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   choiceRow: { flexDirection: 'row', gap: Spacing.two },
   choiceButton: {
     alignItems: 'center',
@@ -441,10 +442,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     justifyContent: 'center',
   },
-  input: { borderRadius: 10, borderWidth: 1, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10 },
+  input: { borderRadius: 14, borderWidth: 1, minHeight: 50, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16 },
   calculation: { borderRadius: 12, borderWidth: 1, gap: Spacing.two, padding: Spacing.three },
   presetButton: { alignItems: 'center', borderRadius: 10, borderWidth: 1, minHeight: 44, justifyContent: 'center' },
-  resultRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  resultRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: Spacing.two },
   actions: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.two },
   secondaryButton: { alignItems: 'center', borderRadius: 10, borderWidth: 1, flex: 1, minHeight: 48, justifyContent: 'center' },
   primaryButton: { alignItems: 'center', borderRadius: 10, flex: 1, minHeight: 48, justifyContent: 'center' },

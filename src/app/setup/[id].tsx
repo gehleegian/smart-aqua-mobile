@@ -182,7 +182,7 @@ export default function SetupWizardScreen() {
         {step === 'Tank' ? (
           <>
             <Field label="Aquarium name" maxLength={60} value={name} onChangeText={setName} />
-            <View style={styles.row3}>
+            <View style={styles.dimensions}>
               <View style={styles.flexOne}><Field label="Length (cm)" keyboardType="decimal-pad" value={length} onChangeText={setLength} testID="setup-length" /></View>
               <View style={styles.flexOne}><Field label="Width (cm)" keyboardType="decimal-pad" value={width} onChangeText={setWidth} testID="setup-width" /></View>
               <View style={styles.flexOne}><Field label="Height (cm)" keyboardType="decimal-pad" value={height} onChangeText={setHeight} testID="setup-height" /></View>
@@ -275,9 +275,10 @@ export default function SetupWizardScreen() {
 const styles = StyleSheet.create({
   steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   row3: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  dimensions: { gap: 14 },
   flexOne: { flex: 1 },
-  weight: { flexBasis: '30%', flexGrow: 1 },
-  threshold: { flexDirection: 'row', gap: Spacing.two, paddingVertical: 4 },
-  thresholdValues: { alignItems: 'flex-end', gap: 2 },
+  weight: { flexBasis: '45%', flexGrow: 1 },
+  threshold: { gap: Spacing.two, paddingVertical: 10 },
+  thresholdValues: { alignItems: 'flex-start', gap: 4 },
   actions: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.two },
 });

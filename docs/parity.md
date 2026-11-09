@@ -42,7 +42,7 @@ Mobile branch: `feat/mobile-parity` (built on Gian's `feat/device-claiming-calib
 | | Invite deep link `smartaqua://invite/<token>` | ✅ | The https link opens the web invite page. App Links come after the Vercel deploy and `assetlinks.json` |
 | | Members, tank assignments, remove, promote/demote, last-owner guard | ✅ | |
 | | Revoke a pending invite | ✅ | |
-| **Push** | Native FCM token in `users/{uid}/fcmTokens` | 🟡 | Android code path is built. A real token needs `google-services.json`. Until then the emulator build registers a placeholder, and deliveries land in `dev_notification_outbox` |
+| **Push** | Native FCM token in `users/{uid}/fcmTokens` | ✅ | Real Android registration and a neutral notification receipt were confirmed by the owner on 2026-11-09 in the configured native development APK. Expo Go is unsupported; emulator builds still use the outbox |
 | | Permission only after "Turn on alerts" | ✅ | |
 | | Notification tap → tank | ✅ | Reads `data.aquariumId` from the functions' payload |
 | | Notification preferences | ✅ | Same document as the web |
@@ -52,6 +52,42 @@ Mobile branch: `feat/mobile-parity` (built on Gian's `feat/device-claiming-calib
 | **Admin** | Platform-admin rules editor, org admin, audit log | 🌐 | Web only. Mobile admins see Gian's read-only directory |
 | | Owner audit log | 🌐 | Not ported |
 | | Support threads | 🌐 | Not ported |
+
+## Mobile presentation refresh (2026-11-09)
+
+The mobile UI now uses a consistent dark teal surface, compact safe-area headers,
+distinct native tab icons, readable sensor cards and 44–50 dp primary touch targets.
+The shared components also update claim/invite/setup, account and secondary pages;
+sign-in, Team, schedules, profile forms, History and Reports received layout cleanup.
+No backend, rules, calibration, authorization or equipment-command logic was changed
+for this refresh. Opening a disclosure is presentation state only.
+
+Web presentation behavior carried over:
+
+- Command history and recommendations start collapsed; all currently loaded entries
+  remain available in bounded, scrollable disclosures.
+- Monitoring links to an aquarium-scoped Assessment page instead of embedding the
+  full assessment. Calibration/limitation notes are collapsed there.
+- My Alerts shows five entries first and expands the rest. The date picker filters
+  the last-seen date in UTC+8, over the existing loaded history (up to 50 per tank),
+  without adding historical queries. Opening an alert still only marks it read;
+  it does not acknowledge, resolve or delete it.
+- Monitoring shows plain `314 ppm`-style values and Clear/Cloudy turbidity labels,
+  respecting existing telemetry validity and freshness flags. No NTU is inferred.
+- Push registration and phone-permission recovery remain visible in Settings;
+  severity, reminder and tank-mute preferences are in an expandable section.
+
+Checks: TypeScript, component interactions and formatting tests, the existing mobile
+unit suite (including push registration), and an Android production JS/Hermes bundle
+export. These do not establish physical screen quality or hardware operation.
+The current session had no connected UI preview surface; on-phone visual review,
+large-font/landscape review and VoiceOver/TalkBack review remain manual checks.
+Existing screenshots below describe the older November 7 emulator verification,
+not screenshots of this refresh.
+
+This is JS-only: reload the installed development app with Metro running; no native
+reinstall is needed. A previously built standalone release APK will not receive the
+new UI without a rebuild/distribution step.
 
 ## What to demo where
 - **Mobile:** QR claim → wizard, live tank, Applied → log maintenance, commands with status, the invite link opened on the phone, push (or the outbox), report PDF.

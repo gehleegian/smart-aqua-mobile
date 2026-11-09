@@ -17,7 +17,7 @@ export function mapTelemetry(value: unknown): DeviceTelemetry | null {
   const hasTdsPercent = tdsPercent !== undefined;
 
   // Missing required fields mean "no usable reading", never an abnormal condition.
-  if (temperatureC === undefined ||
+  if ((temperatureC === undefined && data.temperatureReadingValid !== false) ||
       (waterLevelPercent === undefined && data.waterLevelReadingValid !== false) || updatedAt === undefined) return null;
 
   return {

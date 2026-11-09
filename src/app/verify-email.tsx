@@ -7,10 +7,11 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { readPendingInvite } from '@/services/org-context';
 import { useTheme } from '@/hooks/use-theme';
@@ -19,6 +20,7 @@ import { getFirebaseErrorMessage } from '@/services/firebase-service';
 export default function VerifyEmailScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const {
     emailAccessAllowed,
     refreshVerification,
@@ -76,7 +78,7 @@ export default function VerifyEmailScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.scrollContent}>
-      <View style={styles.page}>
+      <View style={[styles.page, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
         <ThemedView type="panel" style={[styles.card, { borderColor: theme.border }]}>
           <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
             <ThemedText type="title" style={{ color: theme.accent }}>@</ThemedText>
@@ -100,14 +102,16 @@ export default function VerifyEmailScreen() {
           ) : null}
 
           <Pressable
+            accessibilityRole="button"
             disabled={checking}
             onPress={() => void handleCheck()}
-            style={({ pressed }) => [styles.primaryButton, (pressed || checking) && styles.disabled]}>
+            style={({ pressed }) => [styles.primaryButton, { backgroundColor: theme.accentStrong }, (pressed || checking) && styles.disabled]}>
             {checking ? <ActivityIndicator color="#ffffff" /> : (
               <ThemedText type="smallBold" style={styles.primaryText}>I Have Verified My Email</ThemedText>
             )}
           </Pressable>
           <Pressable
+            accessibilityRole="button"
             disabled={resending}
             onPress={() => void handleResend()}
             style={({ pressed }) => [styles.secondaryButton, { borderColor: theme.border }, (pressed || resending) && styles.disabled]}>
@@ -116,6 +120,7 @@ export default function VerifyEmailScreen() {
             )}
           </Pressable>
           <Pressable
+            accessibilityRole="button"
             onPress={() => void signOut().then(() => router.replace('/login'))}
             style={styles.textButton}>
             <ThemedText type="smallBold" themeColor="textSecondary">Use a different account</ThemedText>
@@ -128,7 +133,7 @@ export default function VerifyEmailScreen() {
 
 const styles = StyleSheet.create({
   scrollContent: { flexGrow: 1, justifyContent: 'center' },
-  page: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', paddingHorizontal: Spacing.three, paddingTop: 64, paddingBottom: BottomTabInset + Spacing.four },
+  page: { width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: 24 },
   card: { borderWidth: 1, borderRadius: 22, padding: Spacing.three, gap: Spacing.three, alignItems: 'stretch' },
   icon: { width: 64, height: 64, borderRadius: 32, alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   title: { textAlign: 'center', fontSize: 30, lineHeight: 36 },
@@ -136,9 +141,9 @@ const styles = StyleSheet.create({
   successBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(52, 211, 153, 0.1)' },
   successText: { color: '#6ee7b7' },
   errorBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(248, 113, 113, 0.1)' },
-  primaryButton: { minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#0891b2' },
+  primaryButton: { minHeight: 50, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: '#ffffff' },
-  secondaryButton: { minHeight: 50, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  textButton: { alignItems: 'center', paddingVertical: Spacing.two },
+  secondaryButton: { minHeight: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
+  textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.two },
   disabled: { opacity: 0.55 },
 });
