@@ -9,7 +9,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { onValue, ref, set, get, update } from 'firebase/database';
-import { getWaterLevelControl, type LevelProfileInput } from '../utils/waterLevelProfile.ts';
+import { getWaterLevelControl, usesProfileWaterLevel, type LevelProfileInput } from '../utils/waterLevelProfile.ts';
 import {
   collection,
   doc,
@@ -647,7 +647,7 @@ export async function syncDeviceControlProfile(
 async function syncWaterLevelProfile(aquariumId: string) {
   if (!rtdb) return;
   const { data } = await requireAquariumAccess(aquariumId, 'update');
-  if (data.deviceId !== 'SAQ-7K3M-9R2X') return;
+  if (!usesProfileWaterLevel(data as LevelProfileInput)) return;
   const control = ref(rtdb, `devices/${aquariumId}/control`);
   if (!(await get(control)).exists()) return;
   await update(control, { waterLevelProfile: getWaterLevelControl(data as LevelProfileInput) });
