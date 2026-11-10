@@ -8,7 +8,7 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { onValue, ref, set } from 'firebase/database';
+import { get, onValue, ref, set, update } from 'firebase/database';
 import {
   collection,
   doc,
@@ -25,6 +25,7 @@ import { httpsCallable } from 'firebase/functions';
 import { mapTelemetry } from '@/utils/device-telemetry-parser';
 import { setDeviceTelemetryClockOffsetMs } from '@/utils/device-telemetry';
 import { getActiveMembership } from '@/services/org-context';
+import { getWaterLevelControl } from '@/utils/waterLevelProfile';
 
 import { auth, db, firebaseConfigurationError, functions, rtdb } from '@/firebase';
 import type {
@@ -546,6 +547,16 @@ export async function updateAquariumProfile(
     buildDirectoryDocument(nextData, updatedAt)
   );
   await batch.commit();
+  if (data.deviceId === 'SAQ-7K3M-9R2X') {
+    try {
+      if (!rtdb) throw new Error('Realtime Database is unavailable.');
+      const control = ref(rtdb, `devices/${aquariumId}/control`);
+      if (!(await get(control)).exists()) return mapAquarium(aquariumId, nextData);
+      await update(control, { waterLevelProfile: getWaterLevelControl(nextData) });
+    } catch {
+      throw new Error('Aquarium profile saved, but water-level device synchronization failed. Reopen and save the profile to retry.');
+    }
+  }
   return mapAquarium(aquariumId, nextData);
 }
 

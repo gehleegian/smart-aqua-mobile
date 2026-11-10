@@ -2,6 +2,7 @@
 // Both apps delegate the policy itself (stale window, validity, power) to the
 // shared monitoringAssessmentCore.ts, so the two clients cannot drift apart.
 import type { DeviceTelemetry } from '../types/domain';
+import { resolveWaterLevel, withWaterLevelProfile, type LevelProfileInput } from './waterLevelProfile.ts';
 import {
   derivePowerStatus,
   evaluateTelemetryValidity,
@@ -42,13 +43,16 @@ function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** Same gate as the web: fresh, with finite temperature and water level, or null. */
-export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | undefined, now = Date.now()) {
+/** Keep valid sensors when another sensor explicitly reports a fault. */
+export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | undefined, now = Date.now(), profile?: LevelProfileInput) {
   if (getDeviceTelemetryState(telemetry, now) !== 'live' || !telemetry) return null;
-  if (!finite(telemetry.temperatureC) || !finite(telemetry.waterLevelPercent)) return null;
+  if ((telemetry.temperatureReadingValid !== false && !finite(telemetry.temperatureC)) ||
+      (telemetry.waterLevelReadingValid !== false && !finite(telemetry.waterLevelPercent))) return null;
 
   const raw = telemetry as unknown as Record<string, unknown>;
-  const validity = evaluateTelemetryValidity(raw);
+  const level = resolveWaterLevel(profile, telemetry);
+  const validity = evaluateTelemetryValidity(withWaterLevelProfile(profile, raw));
+  const levelValid = level.valid && validity.waterLevel.status === 'valid';
   const tdsValid = validity.tds.status === 'valid' && telemetry.tdsReadingValid !== false;
   const purity = finite(telemetry.tdsPercent) ? telemetry.tdsPercent : null;
   const tdsPercent = tdsValid && purity !== null && purity >= 0 && purity <= 100 ? purity : null;
@@ -57,8 +61,10 @@ export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | un
   const powerStatus = derivePowerStatus(raw);
 
   return {
-    temperatureC: telemetry.temperatureC,
-    waterLevelPercent: telemetry.waterLevelPercent,
+    temperatureC: validity.temperature.status === 'valid' ? telemetry.temperatureC! : NaN,
+    waterLevelPercent: levelValid ? telemetry.waterLevelPercent! : NaN,
+    hasFreshWaterLevelTelemetry: levelValid,
+    waterLevelMessage: !level.valid ? level.message : validity.waterLevel.reason || level.message,
     waterPresent: telemetry.waterPresent !== false,
     hasFreshTemperatureTelemetry: validity.temperature.status === 'valid',
     tdsPpm: tdsValid && finite(telemetry.tdsPpm) ? telemetry.tdsPpm : null,

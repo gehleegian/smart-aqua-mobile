@@ -37,7 +37,7 @@ export function assessTelemetry(
   ruleConfig: RuleConfigSnapshot | null = null,
   engineState: AquariumEngineState | null = null
 ): AquariumConditionAssessment {
-  const snapshot = source === 'unavailable' ? null : getFreshTelemetrySnapshot(telemetry, now);
+  const snapshot = source === 'unavailable' ? null : getFreshTelemetrySnapshot(telemetry, now, aquarium);
   return assessAquarium({
     aquarium: aquarium as unknown as Record<string, unknown>,
     reading: snapshot && telemetry ? telemetry as unknown as Record<string, unknown> : null,

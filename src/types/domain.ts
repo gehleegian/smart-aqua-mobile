@@ -171,9 +171,11 @@ export type AquariumDirectoryEntry = Pick<
 // RTDB devices/{aquariumId}/telemetry (docs/device-contract.md in the web repo).
 export type DeviceTelemetry = {
   lightState?: 'On' | 'Off';
-  temperatureC: number;
+  temperatureC?: number;
   temperatureReadingValid?: boolean;
-  waterLevelPercent: number;
+  waterLevelPercent?: number;
+  waterLevelReadingValid?: boolean;
+  waterLevelTargetHeightCm?: number;
   waterPresent?: boolean;
   tdsPpm?: number;
   tdsPercent?: number;
