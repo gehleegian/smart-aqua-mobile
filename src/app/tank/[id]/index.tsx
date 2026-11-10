@@ -148,7 +148,8 @@ type WaterLevelProps = { aquarium: Aquarium; telemetry: DeviceTelemetry | null |
 
 function WaterLevelMessage({ aquarium, telemetry }: WaterLevelProps) {
   const level = resolveWaterLevel(aquarium, telemetry ?? {});
-  return telemetry && !level.valid ? <Message text={level.message} tone="warning" /> : null;
+  return telemetry && (!level.valid || level.message !== 'Live telemetry')
+    ? <Message text={level.message.replace(/^Live telemetry; /, '')} tone="warning" /> : null;
 }
 
 function Metric({ label, value, icon, caption }: { label: string; value: string; icon: AppIconName; caption: string }) {

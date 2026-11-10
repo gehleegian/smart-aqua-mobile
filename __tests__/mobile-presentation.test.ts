@@ -63,6 +63,7 @@ describe('mobile sensor formatting only', () => {
   it('uses the existing water-level validity contract and power status', () => {
     expect(format({ waterLevelPercent: 81.8, powerStatus: 'Power Interruption' })).toMatchObject({ waterLevel: '81.8%', power: 'Power Interruption' });
     expect(format({ waterLevelPercent: 81.8, waterLevelReadingValid: false }).waterLevel).toBe('--');
-    expect(format({ waterLevelPercent: 81.8 }, { ...aquarium, deviceId: 'SAQ-7K3M-9R2X' }).waterLevel).toBe('--');
+    expect(format({ waterLevelPercent: 81.8 }, { ...aquarium, deviceId: 'SAQ-7K3M-9R2X' }).waterLevel).toBe('81.8%');
+    expect(format({ waterLevelPercent: 81.8, waterLevelTargetHeightCm: 6 }, { ...aquarium, deviceId: 'SAQ-7K3M-9R2X' }).waterLevel).toBe('--');
   });
 });
