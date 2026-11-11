@@ -4,9 +4,10 @@
 // defines a threshold or a recommendation.
 import {
   CONDITION_SUMMARY_MAX_AGE_MS,
+  assessmentConfigurationKey,
   computeBioload,
   evaluateAquarium,
-  readAquariumOverrides,
+  resolveLiveAquariumThresholds,
   resolveThresholds,
   selectSpeciesConfig,
   toConditionAssessment,
@@ -69,7 +70,7 @@ type AquariumLike = {
 
 export function getEffectiveThresholds(aquarium: AquariumLike, ruleConfig: RuleConfigSnapshot | null): EffectiveThresholds | null {
   if (!ruleConfig?.loaded) return null;
-  return resolveThresholds(selectSpeciesConfig(aquarium, ruleConfig.speciesById), readAquariumOverrides(aquarium));
+  return resolveLiveAquariumThresholds(aquarium, selectSpeciesConfig(aquarium, ruleConfig.speciesById));
 }
 
 /** Parameters whose effective range differs from the species default ("Custom" badge). */
@@ -98,16 +99,17 @@ export function evaluateAquariumReading(
   const configuredSpecies = selectSpeciesConfig(aquarium, ruleConfig.speciesById);
   const enabledRules = ruleConfig.rules.filter((rule) => rule.enabled);
   const ruleSetApproved = enabledRules.length > 0 && enabledRules.every((rule) => rule.status === 'approved');
-  // Match the already-merged web fallback: only approved configuration is active.
-  const species = configuredSpecies?.status === 'approved' && ruleSetApproved ? configuredSpecies : null;
-  const thresholds = resolveThresholds(species);
-  const approvedRules = ruleSetApproved ? ruleConfig.rules.filter((rule) => rule.status === 'approved') : [];
+  // Match web: species bioload bands stay gated; saved numeric limits are independent.
+  const species = configuredSpecies?.status === 'approved' ? configuredSpecies : null;
+  const thresholds = resolveLiveAquariumThresholds(aquarium, configuredSpecies);
+  const approvedRules = ruleConfig.rules.filter((rule) => rule.enabled && rule.status === 'approved');
   const bioloadLevel = serverBioload ?? computeBioload(aquarium, species?.bioloadBandsGPerL)?.level ?? null;
-  return evaluateAquarium(reading ? withWaterLevelProfile(aquarium, reading) : null, thresholds, approvedRules, {
+  const result = evaluateAquarium(reading ? withWaterLevelProfile(aquarium, reading) : null, thresholds, approvedRules, {
     hasFiltrationSystem: aquarium.hasFiltrationSystem,
     fishCount: aquarium.fishCount,
     bioloadLevel,
   });
+  return { ...result, draft: result.draft || !ruleSetApproved };
 }
 
 const UNAVAILABLE = { overall: 'unavailable' as const, perParameter: [], faults: [], draft: false };
@@ -131,7 +133,9 @@ export function assessAquarium(options: {
     return toConditionAssessment(UNAVAILABLE, { source: 'unavailable', assessedAt: now, origin: 'none' });
   }
   const condition = options.engineState?.condition;
+  const thresholds = getEffectiveThresholds(options.aquarium, options.ruleConfig);
   if (source === 'live' && condition && now - condition.evaluatedAt <= CONDITION_SUMMARY_MAX_AGE_MS &&
+      thresholds && condition.configurationKey === assessmentConfigurationKey(thresholds, options.ruleConfig!.rules) &&
       waterLevelSummaryMatches(options.aquarium, options.reading, condition)) {
     return toConditionAssessment(condition, { source, assessedAt: condition.evaluatedAt, origin: 'server' });
   }
@@ -145,7 +149,7 @@ export function assessAquarium(options: {
     });
   }
   const approvalNote = result.draft
-    ? ['No live classification or maintenance recommendation is activated until the applicable thresholds and rules are approved.']
+    ? ['Saved user limits are used for classification. Recommendation-rule activation requires approved application metadata.']
     : [];
   return {
     ...toConditionAssessment(result, { source, assessedAt: now, origin: 'client', notes: approvalNote }),

@@ -195,6 +195,10 @@ function mapAquarium(id: string, data: Record<string, unknown>): Aquarium {
     maxPh: readNumber(data.maxPh),
     minLevel: readNumber(data.minLevel),
     minQuality: readNumber(data.minQuality),
+    minTdsPpm: readNumber(data.minTdsPpm),
+    maxTdsPpm: readNumber(data.maxTdsPpm),
+    ...(data.thresholdOverrides && typeof data.thresholdOverrides === 'object' && !Array.isArray(data.thresholdOverrides)
+      ? { thresholdOverrides: data.thresholdOverrides as Aquarium['thresholdOverrides'] } : {}),
     feeder: data.feeder === 'Active' ? 'Active' : 'Inactive',
     light: data.light === 'On' ? 'On' : 'Off',
     filter: data.filter === 'Active' ? 'Active' : 'Inactive',

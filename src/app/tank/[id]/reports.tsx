@@ -139,7 +139,7 @@ function ReportSummary({ report }: { report: GeneratedReport }) {
   const pct = (value: number | undefined) => (totalTime > 0 && value ? `${Math.round((value / totalTime) * 1000) / 10}%` : '0%');
   return (
     <Card title={`Summary · ${report.periodLabel}`}>
-      {summary.thresholds?.status === 'draft' ? <Badge label="Draft thresholds" tone="info" /> : null}
+      {summary.thresholds?.status === 'draft' ? <Badge label="Draft configuration" tone="info" /> : null}
       <ThemedText type="small">{report.summary}</ThemedText>
       <ThemedText type="smallBold">Time in condition</ThemedText>
       <Row label="NORMAL" value={pct(overall.normal)} />

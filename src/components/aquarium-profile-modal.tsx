@@ -337,15 +337,26 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
                   editable={!saving}
                   onChangeText={(value) => updateField('minLevel', value)}
                 />
+              </View>
+              <View style={styles.twoColumnRow}>
                 <ProfileField
                   compact
-                  label="Minimum TDS purity (%)"
-                  value={form.minQuality}
+                  label="Minimum TDS (ppm)"
+                  value={form.minTdsPpm}
                   keyboardType="decimal-pad"
                   editable={!saving}
-                  onChangeText={(value) => updateField('minQuality', value)}
+                  onChangeText={(value) => updateField('minTdsPpm', value)}
+                />
+                <ProfileField
+                  compact
+                  label="Maximum TDS (ppm)"
+                  value={form.maxTdsPpm}
+                  keyboardType="decimal-pad"
+                  editable={!saving}
+                  onChangeText={(value) => updateField('maxTdsPpm', value)}
                 />
               </View>
+              <ThemedText type="small">Enter ppm directly; the old purity percentage is not converted. Sensor calibration checks still apply, and administrator overrides take priority.</ThemedText>
             </View>
 
             <View style={styles.actions}>
