@@ -32,6 +32,7 @@ const OVERALL_LABEL = { normal: 'NORMAL', warning: 'WARNING', critical: 'CRITICA
 
 /** Same mapping as the web's ParameterStatusBadge. */
 export function ParameterStatusBadge({ item }: { item: ParameterAssessment }) {
+  if (item.parameter === 'turbidity' && item.notMonitored && (item.value === 'Clear' || item.value === 'Cloudy')) return <Badge label={item.value} tone="info" />;
   if (item.notMonitored) return <Badge label={item.value === 'Not installed' ? 'Not installed' : 'Not monitored'} tone="info" />;
   if (item.severity === 'unavailable' && item.message.startsWith('Unavailable: sensor fault')) {
     return <Badge label="Sensor error" tone="warning" icon="!" />;
@@ -58,7 +59,7 @@ export function ConditionPanel({
       title="Condition assessment"
       right={
         <View style={styles.badgeRow}>
-          {assessment.draft ? <Badge label="Draft thresholds" tone="info" /> : null}
+          {assessment.draft ? <Badge label="Draft configuration" tone="info" /> : null}
           <Badge
             label={OVERALL_LABEL[assessment.overallSeverity]}
             tone={severityTone(assessment.overallSeverity)}

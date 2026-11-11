@@ -89,7 +89,7 @@ export default function TankScreen() {
         <Metric label="Water level" value={values.waterLevel} icon="water" caption={caption} />
         <Metric label="TDS" value={values.tds} icon="waves" caption={caption} />
         <Metric label="pH level" value={values.ph} icon="water" caption={caption} />
-        <Metric label="Turbidity" value={values.turbidity} icon="waves" caption={caption} />
+        <Metric label="Turbidity" value={values.turbidity} icon="waves" caption={values.turbidity === 'Unknown' || values.turbidity === 'Sensor error' ? values.turbidityDetail : caption} />
         <Metric label="Power status" value={values.power} icon="power" caption={caption} />
       </View>
         <WaterLevelMessage aquarium={aquarium} telemetry={shown} />

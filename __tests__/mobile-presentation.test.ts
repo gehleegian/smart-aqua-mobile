@@ -45,11 +45,14 @@ describe('mobile sensor formatting only', () => {
   it('does not create readings when telemetry is missing', () => {
     expect(sensorValues(aquarium, null)).toMatchObject({ temperature: '—', tds: '—', ph: '—', turbidity: 'Unavailable', power: 'Unavailable' });
   });
-  it('shows plain ppm and categorical turbidity without approx or NTU', () => {
+  it('shows plain ppm and reported turbidity categories without testing values or NTU', () => {
     const values = format({ tdsPpm: 314.2, turbidity: 0, turbidityState: 'Clear', temperatureC: 22.75, ph: 7.14 });
     expect(values).toMatchObject({ tds: '314 ppm', turbidity: 'Clear', temperature: '22.8 °C', ph: '7.14' });
     expect(format({ turbidityState: 'Cloudy', turbidity: 50 }).turbidity).toBe('Cloudy');
     expect(format({ turbidity: 5 }).turbidity).toBe('Unavailable');
+    expect(values.turbidityDetail).toBe('Live telemetry');
+    expect(format({ turbidityState: 'Clear', turbidityVoltage: 0.917 }).turbidityDetail).toBe('Live telemetry');
+    expect(format({ turbidityState: 'Clear', turbidity: -1 }).turbidity).toBe('Sensor error');
   });
   it('honors validity flags instead of displaying invalid numbers', () => {
     expect(format({ temperatureC: 22, temperatureReadingValid: false, ph: 7, phReadingValid: false, tdsPpm: 60, tdsReadingValid: false, turbidityState: 'Clear', turbidityReadingValid: false })).toMatchObject({ temperature: 'Sensor error', ph: 'Sensor error', tds: 'Sensor error', turbidity: 'Sensor error' });
