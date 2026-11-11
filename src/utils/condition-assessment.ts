@@ -94,11 +94,16 @@ export function evaluateAquariumReading(
   ruleConfig: RuleConfigSnapshot | null,
   serverBioload: BioloadLevel | null = null
 ): EngineResult | null {
-  const thresholds = getEffectiveThresholds(aquarium, ruleConfig);
-  if (!thresholds || !ruleConfig) return null;
-  const species = selectSpeciesConfig(aquarium, ruleConfig.speciesById);
+  if (!ruleConfig?.loaded) return null;
+  const configuredSpecies = selectSpeciesConfig(aquarium, ruleConfig.speciesById);
+  const enabledRules = ruleConfig.rules.filter((rule) => rule.enabled);
+  const ruleSetApproved = enabledRules.length > 0 && enabledRules.every((rule) => rule.status === 'approved');
+  // Match the already-merged web fallback: only approved configuration is active.
+  const species = configuredSpecies?.status === 'approved' && ruleSetApproved ? configuredSpecies : null;
+  const thresholds = resolveThresholds(species);
+  const approvedRules = ruleSetApproved ? ruleConfig.rules.filter((rule) => rule.status === 'approved') : [];
   const bioloadLevel = serverBioload ?? computeBioload(aquarium, species?.bioloadBandsGPerL)?.level ?? null;
-  return evaluateAquarium(reading ? withWaterLevelProfile(aquarium, reading) : null, thresholds, ruleConfig.rules, {
+  return evaluateAquarium(reading ? withWaterLevelProfile(aquarium, reading) : null, thresholds, approvedRules, {
     hasFiltrationSystem: aquarium.hasFiltrationSystem,
     fishCount: aquarium.fishCount,
     bioloadLevel,
@@ -139,5 +144,11 @@ export function assessAquarium(options: {
       notes: [options.ruleConfig?.error || 'Thresholds and rules have not loaded from Firestore yet.'],
     });
   }
-  return { ...toConditionAssessment(result, { source, assessedAt: now, origin: 'client' }), overallSeverity: result.overall };
+  const approvalNote = result.draft
+    ? ['No live classification or maintenance recommendation is activated until the applicable thresholds and rules are approved.']
+    : [];
+  return {
+    ...toConditionAssessment(result, { source, assessedAt: now, origin: 'client', notes: approvalNote }),
+    overallSeverity: result.overall,
+  };
 }

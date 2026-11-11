@@ -8,7 +8,9 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { onValue, ref, set, get, update } from 'firebase/database';
+import { onValue, ref, set, get, update, runTransaction } from 'firebase/database';
+import { mailboxCommandId, publishConfirmedCommand, type MailboxCommand } from '../utils/commandMailbox';
+import { readServerClockOffset } from '../utils/firebaseServerClock';
 import { getWaterLevelControl, usesProfileWaterLevel, type LevelProfileInput } from '../utils/waterLevelProfile.ts';
 import {
   collection,
@@ -661,11 +663,14 @@ export async function publishDeviceCommand(options: {
 }) {
   if (!rtdb || !auth) throw new Error('Realtime Database is unavailable.');
   const { profile } = await requireAquariumAccess(options.aquariumId, 'command');
-  const requestedAt = Date.now();
+  const deviceDatabase = rtdb;
+  const devicePath = `devices/${options.aquariumId}`;
+  const clockOffset = await readServerClockOffset(deviceDatabase);
+  const requestedAt = Math.round(Date.now() + clockOffset);
   const payload = Object.fromEntries(
     Object.entries({
       aquariumId: options.aquariumId,
-      commandId: `${options.type}-${requestedAt}`,
+      commandId: `${options.type}-${requestedAt}-${Math.random().toString(36).slice(2, 10)}`,
       type: options.type,
       requestedAt,
       requestedBy: profile.id,
@@ -674,7 +679,17 @@ export async function publishDeviceCommand(options: {
     }).filter(([, value]) => value !== undefined)
   );
 
-  await set(ref(rtdb, `devices/${options.aquariumId}/commands/latest`), payload);
+  const latest = ref(deviceDatabase, `${devicePath}/commands/latest`);
+  await publishConfirmedCommand(payload as MailboxCommand, {
+    readLatest: async () => (await get(latest)).val(),
+    readAck: async () => (await get(ref(deviceDatabase, `${devicePath}/commandAck/latest`)).catch(() => null))?.val() ?? null,
+    readTelemetry: async () => (await get(ref(deviceDatabase, `${devicePath}/telemetry`))).val(),
+    claim: async (expectedId, next) => (await runTransaction(latest,
+      current => mailboxCommandId(current) === expectedId ? next : undefined,
+      { applyLocally: false })).committed,
+    now: () => Date.now() + clockOffset,
+    pause: () => new Promise(resolve => setTimeout(resolve, 500)),
+  });
 }
 
 export function subscribeToControlProfile(
