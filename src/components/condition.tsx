@@ -1,7 +1,7 @@
 // Mobile counterparts of the web's ConditionBadges, ConditionPanel,
 // NextCleaningCard, RecommendationsPanel, LogMaintenanceModal and
-// MaintenanceHistory. They only display server/engine output; no thresholds
-// or recommendation text are defined here.
+// MaintenanceHistory. They only display server/engine output and approved
+// rule text; no thresholds or recommendation text are defined here.
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -170,6 +170,7 @@ export function RecommendationsPanel({
   const [savingId, setSavingId] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [open, setOpen] = useState('');
 
   const dismiss = async (id: string) => {
     setSavingId(id);
@@ -177,7 +178,7 @@ export function RecommendationsPanel({
     try {
       await dismissRecommendation(id);
     } catch {
-      setActionError('Could not update the recommendation. Please try again.');
+      setActionError('Could not update. Try again.');
     } finally {
       setSavingId('');
     }
