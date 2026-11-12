@@ -7,6 +7,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleShee
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Message, Muted, SeverityBadge, severityTone } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -32,6 +33,7 @@ const OVERALL_LABEL = { normal: 'NORMAL', warning: 'WARNING', critical: 'CRITICA
 
 /** Same mapping as the web's ParameterStatusBadge. */
 export function ParameterStatusBadge({ item }: { item: ParameterAssessment }) {
+  if (item.parameter === 'turbidity' && item.notMonitored && (item.value === 'Clear' || item.value === 'Cloudy')) return <Badge label={item.value} tone="info" />;
   if (item.notMonitored) return <Badge label={item.value === 'Not installed' ? 'Not installed' : 'Not monitored'} tone="info" />;
   if (item.severity === 'unavailable' && item.message.startsWith('Unavailable: sensor fault')) {
     return <Badge label="Sensor error" tone="warning" icon="!" />;
@@ -55,10 +57,10 @@ export function ConditionPanel({
   };
   return (
     <Card
-      title="Condition"
+      title="Condition assessment"
       right={
         <View style={styles.badgeRow}>
-          {assessment.draft ? <Badge label="Draft thresholds" tone="info" /> : null}
+          {assessment.draft ? <Badge label="Draft configuration" tone="info" /> : null}
           <Badge
             label={OVERALL_LABEL[assessment.overallSeverity]}
             tone={severityTone(assessment.overallSeverity)}
@@ -88,7 +90,9 @@ export function ConditionPanel({
           </View>
         </View>
       ))}
-      {assessment.ruleNotes.map((note) => <Muted key={note}>{note}</Muted>)}
+      <DisclosureCard title="Assessment limits and calibration" inset>
+        {assessment.ruleNotes.length ? assessment.ruleNotes.map((note) => <Muted key={note}>{note}</Muted>) : <Muted>No additional assessment notes.</Muted>}
+      </DisclosureCard>
     </Card>
   );
 }
@@ -124,13 +128,16 @@ export function NextCleaningCard({ cleaning, now }: { cleaning: CleaningSummary 
 }
 
 export function useRecommendations(aquariumId: string) {
-  const [items, setItems] = useState<Recommendation[]>([]);
-  const [error, setError] = useState('');
-  useEffect(
-    () => subscribeToRecommendations(aquariumId, (next) => { setItems(next); setError(''); }, (err) => setError(`Recommendations are unavailable (${err.message}).`)),
-    [aquariumId]
-  );
-  return { items, error };
+  const [snapshot, setSnapshot] = useState<{ aquariumId: string; items: Recommendation[]; error: string } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const unsubscribe = subscribeToRecommendations(aquariumId,
+      (items) => { if (!cancelled) setSnapshot({ aquariumId, items, error: '' }); },
+      () => { if (!cancelled) setSnapshot({ aquariumId, items: [], error: 'Recommendations are unavailable.' }); });
+    return () => { cancelled = true; unsubscribe(); };
+  }, [aquariumId]);
+  const current = snapshot?.aquariumId === aquariumId ? snapshot : null;
+  return { items: current?.items ?? [], error: current?.error ?? '', loading: !current };
 }
 
 const INSIGHT_TONE = { normal: 'success', warning: 'warning', critical: 'danger', sensor: 'neutral' } as const;
@@ -140,7 +147,7 @@ const INSIGHT_ICON = { normal: '✓', warning: '▲', critical: '◆', sensor: '
  * Approved recommendations plus short, data-driven insights for every live
  * reading. Insight guidance is quoted from approved rules (see
  * recommendation-insights.ts); draft-rule recommendations stay hidden, as on
- * the web.
+ * the web. Applied opens the maintenance log; Dismiss only changes status.
  */
 export function RecommendationsPanel({
   aquariumId,
@@ -155,9 +162,10 @@ export function RecommendationsPanel({
   thresholds?: EffectiveThresholds | null;
   rules?: RuleConfig[];
 }) {
-  const { items, error } = useRecommendations(aquariumId);
+  const { items, error, loading } = useRecommendations(aquariumId);
   const pending = items.filter((item) => item.status === 'pending' && item.ruleStatus === 'approved');
   const insights = buildInsights(assessment, thresholds, rules);
+  const [open, setOpen] = useState('');
   const [applying, setApplying] = useState<Recommendation | null>(null);
   const [savingId, setSavingId] = useState('');
   const [notice, setNotice] = useState('');
@@ -177,9 +185,11 @@ export function RecommendationsPanel({
   };
 
   return (
-    <Card title="Recommendations" right={<Muted>{pending.length} active</Muted>}>
+    <DisclosureCard key={aquariumId} title="Recommendations" icon="assessment" testID="recommendations-toggle" maxHeight={420}
+      summary={loading ? 'Loading recommendations…' : error || `${pending.length} active${insights ? ` · ${insights.length} insights` : ''}`}>
       <Message text={error || actionError} tone="warning" />
       <Message text={notice} tone="success" />
+      {loading ? <Muted>Loading recommendations…</Muted> : null}
       {pending.map((item) => (
         <View key={item.id} style={styles.recommendation} testID="recommendation">
           <View style={styles.rowBetween}>
@@ -205,7 +215,6 @@ export function RecommendationsPanel({
           </View>
         </View>
       ))}
-
       {insights === null ? (
         <Muted>Waiting for live readings.</Muted>
       ) : (
@@ -254,7 +263,7 @@ export function RecommendationsPanel({
           onLogged={setNotice}
         />
       ) : null}
-    </Card>
+    </DisclosureCard>
   );
 }
 

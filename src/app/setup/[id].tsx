@@ -13,7 +13,7 @@ import { parseFishWeights, resizeFishWeights } from '@/utils/aquarium-profile';
 import {
   computeBioload,
   PARAMETER_LABELS,
-  readAquariumOverrides,
+  resolveLiveAquariumThresholds,
   resolveThresholds,
   selectSpeciesConfig,
   WATER_PARAMETERS,
@@ -168,7 +168,7 @@ export default function SetupWizardScreen() {
   };
 
   const defaults = resolveThresholds(species);
-  const effective = resolveThresholds(species, readAquariumOverrides(aquarium as unknown as Record<string, unknown>));
+  const effective = resolveLiveAquariumThresholds(aquarium as unknown as Record<string, unknown>, species);
 
   return (
     <Screen title="Set up your aquarium" eyebrow={`DEVICE ${aquarium.deviceId ?? ''}`} back right={<Badge label="Setup" tone="warning" />}>
@@ -182,7 +182,7 @@ export default function SetupWizardScreen() {
         {step === 'Tank' ? (
           <>
             <Field label="Aquarium name" maxLength={60} value={name} onChangeText={setName} />
-            <View style={styles.row3}>
+            <View style={styles.dimensions}>
               <View style={styles.flexOne}><Field label="Length (cm)" keyboardType="decimal-pad" value={length} onChangeText={setLength} testID="setup-length" /></View>
               <View style={styles.flexOne}><Field label="Width (cm)" keyboardType="decimal-pad" value={width} onChangeText={setWidth} testID="setup-width" /></View>
               <View style={styles.flexOne}><Field label="Height (cm)" keyboardType="decimal-pad" value={height} onChangeText={setHeight} testID="setup-height" /></View>
@@ -241,7 +241,7 @@ export default function SetupWizardScreen() {
         {step === 'Thresholds' ? (
           <>
             <Muted>These are the limits the rule engine will use for this tank. Owners can change them later from the tank’s profile.</Muted>
-            {effective.status !== 'approved' ? <Badge label="Draft thresholds: pending adviser sign-off" tone="info" /> : null}
+            {effective.status !== 'approved' ? <Badge label="Species defaults inactive; saved user limits apply" tone="info" /> : null}
             {!config.loaded ? <Loading label="Loading thresholds from Firestore…" /> : WATER_PARAMETERS.map((parameter) => {
               const { label, unit } = PARAMETER_LABELS[parameter];
               const custom = defaults.values[parameter]?.min !== effective.values[parameter]?.min || defaults.values[parameter]?.max !== effective.values[parameter]?.max;
@@ -275,9 +275,10 @@ export default function SetupWizardScreen() {
 const styles = StyleSheet.create({
   steps: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   row3: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  dimensions: { gap: 14 },
   flexOne: { flex: 1 },
-  weight: { flexBasis: '30%', flexGrow: 1 },
-  threshold: { flexDirection: 'row', gap: Spacing.two, paddingVertical: 4 },
-  thresholdValues: { alignItems: 'flex-end', gap: 2 },
+  weight: { flexBasis: '45%', flexGrow: 1 },
+  threshold: { gap: Spacing.two, paddingVertical: 10 },
+  thresholdValues: { alignItems: 'flex-start', gap: 4 },
   actions: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.two },
 });

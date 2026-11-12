@@ -2,7 +2,7 @@
 // (normalizeTelemetry). It must produce the same object for the same RTDB
 // value; the web repo's parity tests compare the two.
 import type { DeviceTelemetry } from '../types/domain';
-import { readTelemetryNumber, normalizeDevicePowerStatus } from './monitoringAssessmentCore.ts';
+import { readTelemetryNumber, readTurbidityVoltage, normalizeDevicePowerStatus } from './monitoringAssessmentCore.ts';
 
 export function mapTelemetry(value: unknown): DeviceTelemetry | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -18,8 +18,7 @@ export function mapTelemetry(value: unknown): DeviceTelemetry | null {
 
   // Missing required fields mean "no usable reading", never an abnormal condition.
   if ((temperatureC === undefined && data.temperatureReadingValid !== false) ||
-      (waterLevelPercent === undefined && data.waterLevelReadingValid !== false) ||
-      updatedAt === undefined) return null;
+      (waterLevelPercent === undefined && data.waterLevelReadingValid !== false) || updatedAt === undefined) return null;
 
   return {
     temperatureC,
@@ -33,8 +32,10 @@ export function mapTelemetry(value: unknown): DeviceTelemetry | null {
     tdsPercent,
     tdsReadingValid: typeof data.tdsReadingValid === 'boolean' ? data.tdsReadingValid : hasTdsPercent,
     turbidity,
+    turbidityVoltage: readTurbidityVoltage(data.turbidityVoltage),
     turbidityReadingValid:
-      typeof data.turbidityReadingValid === 'boolean' ? data.turbidityReadingValid : undefined,
+      data.turbidity != null && turbidity === undefined ? false :
+        typeof data.turbidityReadingValid === 'boolean' ? data.turbidityReadingValid : undefined,
     turbidityState: data.turbidityState === 'Clear' || data.turbidityState === 'Cloudy' || data.turbidityState === 'Unknown'
       ? data.turbidityState : undefined,
     ammoniaPpm,

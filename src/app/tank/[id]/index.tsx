@@ -5,18 +5,21 @@ import { StyleSheet, View } from 'react-native';
 import { AquariumControlPanel } from '@/components/aquarium-control-panel';
 import { AquariumProfileModal } from '@/components/aquarium-profile-modal';
 import { CommandHistory } from '@/components/command-status';
-import { ConditionPanel, LogMaintenanceModal, MaintenanceHistory, NextCleaningCard, RecommendationsPanel } from '@/components/condition';
+import { LogMaintenanceModal, MaintenanceHistory, NextCleaningCard, RecommendationsPanel } from '@/components/condition';
+import { DisclosureCard } from '@/components/disclosure-card';
+import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { AlertList } from '@/components/alert-list';
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, formatDateTime, Loading, Message, Muted, Row, Screen } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
-import { formatReading, useMobileData } from '@/hooks/use-mobile-data';
+import { Badge, Button, Card, formatDateTime, Loading, Message, Muted, NavigationRow, Row, Screen, SeverityBadge } from '@/components/ui';
+import { useMobileData } from '@/hooks/use-mobile-data';
 import { useTheme } from '@/hooks/use-theme';
 import { useOrg } from '@/services/org-context';
 import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
-import { getCustomThresholdKeys, getEffectiveThresholds } from '@/utils/condition-assessment';
+import { getEffectiveThresholds } from '@/utils/condition-assessment';
 import { assessTelemetry, getTelemetryDisplay } from '@/utils/monitoring-assessment';
-import { formatWaterLevel } from '@/utils/monitoringAssessmentCore';
+import { sensorValues } from '@/utils/sensor-presentation';
+import { resolveWaterLevel } from '@/utils/waterLevelProfile';
+import type { Aquarium, DeviceTelemetry } from '@/types/domain';
 
 export default function TankScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -50,10 +53,6 @@ export default function TankScreen() {
     () => (aquarium ? getEffectiveThresholds(aquarium as unknown as Record<string, unknown>, ruleConfig) : null),
     [aquarium, ruleConfig]
   );
-  const customKeys = useMemo(
-    () => (aquarium ? getCustomThresholdKeys(thresholds, aquarium as unknown as Record<string, unknown>, ruleConfig) : []),
-    [aquarium, ruleConfig, thresholds]
-  );
 
   if (data.loading) return <Screen title="Aquarium" back><Loading label="Loading aquarium…" /></Screen>;
   if (!aquarium) {
@@ -65,7 +64,8 @@ export default function TankScreen() {
   }
 
   const state = display.state;
-  const invalidTemperature = shown?.temperatureReadingValid === false || shown?.waterPresent === false;
+  const values = sensorValues(aquarium, shown);
+  const caption = display.isLastKnown ? 'Last known reading' : state === 'live' ? 'Live telemetry' : 'Waiting for telemetry';
 
   return (
     <Screen
@@ -83,61 +83,53 @@ export default function TankScreen() {
         </Card>
       ) : null}
 
-      <Card title="Live readings">
+      <View style={styles.liveHeading}><ThemedText type="default" style={styles.sectionTitle}>Live readings</ThemedText><Muted>{shown?.updatedAt ? formatDateTime(shown.updatedAt) : 'Waiting for device'}</Muted></View>
         {display.isLastKnown ? (
           <ThemedText type="small" style={{ color: theme.warning }}>
             Last-known readings — not live. Current conditions cannot be confirmed until the device reconnects.
           </ThemedText>
         ) : null}
-        <View style={styles.metricGrid}>
-          <Metric label="Temperature" value={invalidTemperature ? 'Sensor error' : formatReading(shown?.temperatureC, ' °C')} />
-          <Metric label="Water level" value={formatWaterLevel(shown?.waterLevelPercent)} />
-          <Metric label="TDS" value={shown?.tdsReadingValid === false ? 'Sensor error' : formatReading(shown?.tdsPpm, ' ppm', 0)} />
-          <Metric label="pH" value={shown?.phReadingValid === false ? 'Sensor error' : formatReading(shown?.ph, '', 2)} />
-          <Metric
-            label="Turbidity"
-            value={shown?.turbidityState === 'Clear' || shown?.turbidityState === 'Cloudy' ? shown.turbidityState : formatReading(shown?.turbidity, ' NTU', 1)}
-          />
-        </View>
-        <Row label="Power" value={shown?.powerStatus || 'Not available'} />
-        <Row label="Filtration" value={shown?.filterState || 'Not available'} />
-        <Row label="Equipment" value={shown?.equipmentStatus || 'Not available'} />
-        <Row label="Last update" value={shown?.updatedAt ? formatDateTime(shown.updatedAt) : 'Not available'} />
+      <View style={styles.metricGrid}>
+        <Metric label="Temperature" value={values.temperature} icon="temperature" caption={caption} />
+        <Metric label="Water level" value={values.waterLevel} icon="water" caption={caption} />
+        <Metric label="TDS" value={values.tds} icon="waves" caption={caption} />
+        <Metric label="pH level" value={values.ph} icon="water" caption={caption} />
+        <Metric label="Turbidity" value={values.turbidity} icon="waves" caption={values.turbidity === 'Unknown' || values.turbidity === 'Sensor error' ? values.turbidityDetail : caption} />
+        <Metric label="Power status" value={values.power} icon="power" caption={caption} />
+      </View>
+        <WaterLevelMessage aquarium={aquarium} telemetry={shown} />
         <Message text={id ? data.telemetryErrors[id] ?? '' : ''} tone="warning" />
-        <Button label="History charts" variant="secondary" compact onPress={() => router.push(`/tank/${aquarium.id}/history`)} />
+      <Card title="Aquarium overview" right={assessment ? <SeverityBadge severity={assessment.overallSeverity} /> : null}>
+        <NavigationRow title="View assessment" subtitle="Condition details and calibration notes" icon="assessment" onPress={() => router.push(`/tank/${aquarium.id}/assessment`)} />
       </Card>
 
-      {assessment ? <ConditionPanel assessment={assessment} customKeys={customKeys} turbidityState={shown?.turbidityState === 'Clear' || shown?.turbidityState === 'Cloudy' ? shown.turbidityState : undefined} /> : null}
+      <AquariumControlPanel key={aquarium.id} aquarium={aquarium} onChanged={data.refresh} canEditSchedule={isOwner} />
+      <CommandHistory key={`commands:${aquarium.id}`} aquariumId={aquarium.id} />
+
+      <RecommendationsPanel key={`recommendations:${aquarium.id}`} aquariumId={aquarium.id} aquariumName={aquarium.name} assessment={assessment} thresholds={thresholds} rules={ruleConfig.rules} />
 
       <NextCleaningCard cleaning={engineState?.cleaning ?? null} now={now} />
 
-      <RecommendationsPanel aquariumId={aquarium.id} aquariumName={aquarium.name} assessment={assessment} thresholds={thresholds} rules={ruleConfig.rules} />
-
       <Card title="Maintenance" right={<Button label="Log maintenance" compact testID="log-maintenance" onPress={() => setLogging(true)} />}>
-        <MaintenanceHistory aquariumId={aquarium.id} />
+        <DisclosureCard key={aquarium.id} title="Recent maintenance" icon="history" inset maxHeight={320}>
+          <MaintenanceHistory aquariumId={aquarium.id} />
+        </DisclosureCard>
       </Card>
 
       <Card title="Alerts">
-        <AlertList aquariums={[aquarium]} compact />
+        <AlertList key={aquarium.id} aquariums={[aquarium]} compact />
       </Card>
 
-      <AquariumControlPanel aquarium={aquarium} onChanged={data.refresh} canEditSchedule={isOwner} />
-
-      <Card title="Command history">
-        <CommandHistory aquariumId={aquarium.id} />
+      <Card title="Explore this aquarium">
+        <NavigationRow title="History charts" subtitle="Review past sensor readings" icon="chart" onPress={() => router.push(`/tank/${aquarium.id}/history`)} />
+        <NavigationRow title="Reports" subtitle="Daily, weekly and monthly · PDF / CSV" icon="assessment" onPress={() => router.push(`/tank/${aquarium.id}/reports`)} />
+        {isOwner ? <NavigationRow title="Profile and thresholds" subtitle="Tank dimensions, fish and limits" icon="settings" onPress={() => setEditing(true)} /> : null}
       </Card>
-
-      <Card title="Reports">
-        <Muted>Daily, weekly and monthly summaries with PDF and CSV.</Muted>
-        <Button label="Open reports" variant="secondary" onPress={() => router.push(`/tank/${aquarium.id}/reports`)} />
-      </Card>
-
-      {isOwner ? (
-        <Card title="Profile and thresholds">
-          <Muted>Owners edit the tank profile and threshold overrides. Caretakers cannot.</Muted>
-          <Button label="Edit profile" variant="secondary" onPress={() => setEditing(true)} />
-        </Card>
-      ) : null}
+      <DisclosureCard key={`device:${aquarium.id}`} title="Device details" summary="Filtration and equipment status" icon="power">
+        <Row label="Filtration" value={shown?.filterState || 'Not available'} />
+        <Row label="Equipment" value={shown?.equipmentStatus || 'Not available'} />
+        <Row label="Last update" value={shown?.updatedAt ? formatDateTime(shown.updatedAt) : 'Not available'} />
+      </DisclosureCard>
 
       {editing ? (
         <AquariumProfileModal
@@ -157,17 +149,32 @@ export default function TankScreen() {
   );
 }
 
-function Metric({ label, value }: { label: string; value: string }) {
+type WaterLevelProps = { aquarium: Aquarium; telemetry: DeviceTelemetry | null | undefined };
+
+function WaterLevelMessage({ aquarium, telemetry }: WaterLevelProps) {
+  const level = resolveWaterLevel(aquarium, telemetry ?? {});
+  return telemetry && (!level.valid || level.message !== 'Live telemetry')
+    ? <Message text={level.message.replace(/^Live telemetry; /, '')} tone="warning" /> : null;
+}
+
+function Metric({ label, value, icon, caption }: { label: string; value: string; icon: AppIconName; caption: string }) {
   const theme = useTheme();
+  const status = ['Sensor error', 'Unavailable', '—', '--'].includes(value) ? 'Reading unavailable' : caption;
   return (
-    <View style={[styles.metric, { borderColor: theme.border }]} accessible accessibilityLabel={`${label}: ${value}`}>
+    <View style={[styles.metric, { borderColor: theme.border, backgroundColor: theme.panel }]} accessible accessibilityLabel={`${label}: ${value}. ${status}.`}>
+      <AppIcon name={icon} size={19} />
       <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
-      <ThemedText type="smallBold">{value}</ThemedText>
+      <ThemedText type="default" style={[styles.metricValue, value.length > 12 && { fontSize: 17 }]}>{value}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.metricCaption}>{status}</ThemedText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  metric: { flexBasis: '47%', flexGrow: 1, borderWidth: 1, borderRadius: 12, padding: Spacing.two, gap: 2 },
+  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  metric: { flexBasis: '47%', flexGrow: 1, minWidth: 0, borderWidth: 1, borderRadius: 18, padding: 16, gap: 6 },
+  metricValue: { fontSize: 23, lineHeight: 30, fontWeight: '600', letterSpacing: -0.5 },
+  metricCaption: { fontSize: 11, lineHeight: 16 },
+  liveHeading: { gap: 3 },
+  sectionTitle: { fontWeight: '600' },
 });

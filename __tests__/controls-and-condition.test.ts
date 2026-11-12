@@ -1,5 +1,6 @@
 import { deviceProfileSettings, hasSavedSchedule, prepareAutomationSettings } from '@/utils/aquarium-control';
-import { assessAquarium, emptyRuleConfig, readAquariumEngineState } from '@/utils/condition-assessment';
+import { assessAquarium, emptyRuleConfig, readAquariumEngineState, getEffectiveThresholds } from '@/utils/condition-assessment';
+import { assessmentConfigurationKey } from '@/utils/monitoringAssessmentCore';
 import { getDeviceCommandStatus } from '@/utils/device-telemetry';
 
 const schedule = { enabled: true, feedingTimes: ['08:00', '17:30'], lightOnTime: '06:00', lightOffTime: '20:00', filtrationStartTime: '07:00', filtrationRuntimeHours: 8 };
@@ -38,10 +39,28 @@ describe('condition source', () => {
   const engineState = readAquariumEngineState({ condition: summary });
   const reading = { temperatureC: 22, waterLevelPercent: 90, updatedAt: now, online: true };
 
-  it('shows the fresh server condition summary first', () => {
+  it('does not trust legacy summaries before settings are loaded and verified', () => {
     const result = assessAquarium({ aquarium: {}, reading, source: 'live', now, ruleConfig: emptyRuleConfig, engineState });
-    expect(result.origin).toBe('server');
+    expect(result.origin).toBe('none');
+    expect(result.overallSeverity).toBe('unavailable');
+  });
+  it('uses matching server settings but rejects a summary after user limit edits', () => {
+    const config = { ...emptyRuleConfig, loaded: true };
+    const aquarium = { minTemp: 20, maxTemp: 28, minLevel: 70 };
+    const configurationKey = assessmentConfigurationKey(getEffectiveThresholds(aquarium, config)!, config.rules);
+    const matched = readAquariumEngineState({ condition: { ...summary, configurationKey } });
+    const options = { aquarium, reading, source: 'live' as const, now, ruleConfig: config, engineState: matched };
+    expect(assessAquarium(options).origin).toBe('server');
+    expect(assessAquarium({ ...options, aquarium: { ...aquarium, maxTemp: 21 } }).origin).toBe('client');
+    expect(assessAquarium({ ...options, aquarium: { ...aquarium, maxTemp: 21 } }).overallSeverity).toBe('warning');
+  });
+  it('classifies saved limits without approved recommendation rules or fabricated actions', () => {
+    const config = { ...emptyRuleConfig, loaded: true };
+    const result = assessAquarium({ aquarium: { minTemp: 20, maxTemp: 28, minLevel: 70 },
+      reading: { ...reading, temperatureC: 29 }, source: 'live', now, ruleConfig: config });
     expect(result.overallSeverity).toBe('warning');
+    expect(result.recommendations).toEqual([]);
+    expect(result.matchedRules).toEqual([]);
   });
   it('is unavailable (not normal) when rules have not loaded and there is no server summary', () => {
     const result = assessAquarium({ aquarium: {}, reading, source: 'live', now, ruleConfig: emptyRuleConfig, engineState: null });

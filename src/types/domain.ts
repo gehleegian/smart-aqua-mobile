@@ -64,6 +64,9 @@ export type Aquarium = {
   maxPh?: number;
   minLevel?: number;
   minQuality?: number;
+  minTdsPpm?: number;
+  maxTdsPpm?: number;
+  thresholdOverrides?: Record<string, { min?: number; max?: number }>;
   feeder: 'Active' | 'Inactive';
   light: 'On' | 'Off';
   filter: 'Active' | 'Inactive';
@@ -90,6 +93,8 @@ export type AquariumProfileFormData = {
   maxPh: string;
   minLevel: string;
   minQuality: string;
+  minTdsPpm: string;
+  maxTdsPpm: string;
 };
 
 export type AquariumProfileWriteData = {
@@ -108,10 +113,13 @@ export type AquariumProfileWriteData = {
   minPh: number;
   maxPh: number;
   minLevel: number;
-  minQuality: number;
+  minQuality?: number;
+  minTdsPpm: number;
+  maxTdsPpm: number;
 };
 
 export type DeviceControlProfile = {
+  waterLevelProfile?: import('../utils/waterLevelProfile').WaterLevelProfile;
   mode: SystemMode;
   automationEnabled: boolean;
   feedingTimes: string[];
@@ -186,6 +194,8 @@ export type DeviceTelemetry = {
   turbidityReadingValid?: boolean;
   /** Categorical turbidity from a digital module; never converted to NTU. */
   turbidityState?: 'Clear' | 'Cloudy' | 'Unknown';
+  /** Measured ESP32 ADC input voltage; diagnostic only, never NTU. */
+  turbidityVoltage?: number;
   /** Allowed by the RTDB rules but out of scope (no ammonia sensor). */
   ammoniaPpm?: number;
   filterState?: 'Active' | 'Inactive';

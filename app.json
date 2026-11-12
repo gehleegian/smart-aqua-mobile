@@ -56,7 +56,8 @@
       [
         "expo-notifications",
         {
-          "color": "#22d3ee"
+          "color": "#22d3ee",
+          "defaultChannel": "default"
         }
       ],
       [

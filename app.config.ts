@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
@@ -13,6 +13,20 @@ function googleServicesFile() {
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const googleServices = googleServicesFile();
+  if (process.env.GOOGLE_SERVICES_JSON && !existsSync(path.resolve(__dirname, process.env.GOOGLE_SERVICES_JSON))) {
+    throw new Error('GOOGLE_SERVICES_JSON points to a missing file. Native push requires the correct Firebase Android config.');
+  }
+  if (googleServices && process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS !== 'true') {
+    const nativeConfig = JSON.parse(readFileSync(path.resolve(__dirname, googleServices), 'utf8'));
+    const packageName = config.android?.package;
+    if (!nativeConfig.client?.some((client: { client_info?: { android_client_info?: { package_name?: string } } }) =>
+      client.client_info?.android_client_info?.package_name === packageName)) {
+      throw new Error('Firebase Android config does not match this app package.');
+    }
+    if (process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID && nativeConfig.project_info?.project_id !== process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID) {
+      throw new Error('Firebase Android config and JavaScript project do not match.');
+    }
+  }
   const plugins = [...(config.plugins ?? [])];
   // Cleartext HTTP is only needed to reach the local Firebase emulators.
   if (process.env.EXPO_PUBLIC_USE_FIREBASE_EMULATORS !== 'true') {

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Share, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Loading, Message, Muted, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
@@ -112,7 +113,7 @@ export default function TeamScreen() {
       <Message text={error} tone="danger" />
       <Message text={notice} tone="success" />
 
-      <Card title="Invite a caretaker">
+      <DisclosureCard key={`invite:${orgId}`} title="Invite a caretaker" summary="Share access to selected aquariums" icon="team">
         <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="caretaker@example.com" />
         <ThemedText type="smallBold">Tanks they can look after</ThemedText>
         <TankPicker aquariums={aquariums} selected={inviteTanks} onToggle={(id) => setInviteTanks((list) => toggle(list, id))} />
@@ -127,7 +128,7 @@ export default function TeamScreen() {
             </View>
           </View>
         ) : null}
-      </Card>
+      </DisclosureCard>
 
       <Card title="Members">
         {loading ? <Loading label="Loading team…" /> : null}
@@ -146,6 +147,7 @@ export default function TeamScreen() {
               {member.role === 'caretaker' ? (
                 <Muted>Tanks: {member.aquariumIds.length ? member.aquariumIds.map(tankName).join(', ') : 'none assigned'}</Muted>
               ) : null}
+              <DisclosureCard title="Manage access" summary={member.role === 'owner' ? 'Role and membership' : 'Aquarium assignments and role'} inset>
               {editingUid === member.uid ? (
                 <View style={styles.gap}>
                   <TankPicker aquariums={aquariums} selected={editTanks} onToggle={(id) => setEditTanks((list) => toggle(list, id))} />
@@ -196,12 +198,13 @@ export default function TeamScreen() {
                 </View>
               )}
               {lastOwner ? <Muted>The last owner cannot be removed or demoted. Promote someone else first.</Muted> : null}
+              </DisclosureCard>
             </View>
           );
         })}
       </Card>
 
-      <Card title="Pending invites">
+      <DisclosureCard key={`pending:${orgId}`} title="Pending invites" summary={`${invites.length} waiting for acceptance`} icon="team">
         {invites.length === 0 ? <Muted>No pending invites.</Muted> : null}
         {invites.map((invite) => (
           <View key={invite.id} style={styles.member}>
@@ -210,7 +213,7 @@ export default function TeamScreen() {
             <Button label="Revoke" variant="secondary" compact busy={busy === `revoke-${invite.id}`} onPress={() => void run(`revoke-${invite.id}`, () => revokeInvite(invite.id), 'Invite revoked.')} />
           </View>
         ))}
-      </Card>
+      </DisclosureCard>
     </Screen>
   );
 }
@@ -232,10 +235,10 @@ function TankPicker({ aquariums, selected, onToggle }: { aquariums: OrgAquariumO
 }
 
 const styles = StyleSheet.create({
-  member: { gap: 6, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2a5275' },
+  member: { gap: 10, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#24434d' },
   rowBetween: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   flexOne: { flex: 1 },
-  buttonRow: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },
+  buttonRow: { gap: Spacing.two },
   gap: { gap: Spacing.two },
   picker: { gap: Spacing.one },
 });

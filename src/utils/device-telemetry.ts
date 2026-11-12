@@ -8,6 +8,7 @@ import {
   evaluateTelemetryValidity,
   getCommandStatus,
   getTelemetryFreshness,
+  readTurbidityVoltage,
   TELEMETRY_EPOCH_FLOOR,
   TELEMETRY_STALE_MS,
   type CommandStatus,
@@ -27,7 +28,7 @@ export function getDeviceTelemetryState(
   telemetry: DeviceTelemetry | null | undefined,
   now = Date.now()
 ): DeviceTelemetryState {
-  return getTelemetryFreshness(telemetry, now + deviceTelemetryClockOffsetMs);
+  return getTelemetryFreshness(telemetry, now + deviceTelemetryClockOffsetMs, { allowClockSkew: true });
 }
 
 export function hasFreshDeviceTelemetry(telemetry: DeviceTelemetry | null | undefined, now = Date.now()) {
@@ -43,7 +44,7 @@ function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** Keep valid sensors when another sensor explicitly reports a fault. */
+/** Same gate as the web: fresh, with numeric readings or explicit sensor faults. */
 export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | undefined, now = Date.now(), profile?: LevelProfileInput) {
   if (getDeviceTelemetryState(telemetry, now) !== 'live' || !telemetry) return null;
   if ((telemetry.temperatureReadingValid !== false && !finite(telemetry.temperatureC)) ||
@@ -57,7 +58,7 @@ export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | un
   const purity = finite(telemetry.tdsPercent) ? telemetry.tdsPercent : null;
   const tdsPercent = tdsValid && purity !== null && purity >= 0 && purity <= 100 ? purity : null;
   const phValid = validity.ph.status === 'valid';
-  const turbidityValid = validity.turbidity.status === 'valid';
+  const turbidityValid = validity.turbidity.status === 'valid' && typeof telemetry.turbidity === 'number' && Number.isFinite(telemetry.turbidity);
   const powerStatus = derivePowerStatus(raw);
 
   return {
@@ -74,7 +75,8 @@ export function getFreshTelemetrySnapshot(telemetry: DeviceTelemetry | null | un
     hasFreshPhTelemetry: phValid,
     turbidity: turbidityValid ? telemetry.turbidity! : null,
     hasFreshTurbidityTelemetry: turbidityValid,
-    turbidityState: telemetry.turbidityState === 'Clear' || telemetry.turbidityState === 'Cloudy'
+    turbidityVoltage: readTurbidityVoltage(telemetry.turbidityVoltage),
+    turbidityState: telemetry.turbidityState === 'Clear' || telemetry.turbidityState === 'Cloudy' || telemetry.turbidityState === 'Unknown'
       ? telemetry.turbidityState : undefined,
     powerStatus,
     hasFreshPowerTelemetry: Boolean(powerStatus),

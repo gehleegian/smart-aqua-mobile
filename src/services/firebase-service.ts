@@ -8,7 +8,10 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { get, onValue, ref, set, update } from 'firebase/database';
+import { onValue, ref, set, get, update, runTransaction } from 'firebase/database';
+import { mailboxCommandId, publishConfirmedCommand, type MailboxCommand } from '../utils/commandMailbox';
+import { readServerClockOffset } from '../utils/firebaseServerClock';
+import { getWaterLevelControl, usesProfileWaterLevel, type LevelProfileInput } from '../utils/waterLevelProfile.ts';
 import {
   collection,
   doc,
@@ -193,6 +196,10 @@ function mapAquarium(id: string, data: Record<string, unknown>): Aquarium {
     maxPh: readNumber(data.maxPh),
     minLevel: readNumber(data.minLevel),
     minQuality: readNumber(data.minQuality),
+    minTdsPpm: readNumber(data.minTdsPpm),
+    maxTdsPpm: readNumber(data.maxTdsPpm),
+    ...(data.thresholdOverrides && typeof data.thresholdOverrides === 'object' && !Array.isArray(data.thresholdOverrides)
+      ? { thresholdOverrides: data.thresholdOverrides as Aquarium['thresholdOverrides'] } : {}),
     feeder: data.feeder === 'Active' ? 'Active' : 'Inactive',
     light: data.light === 'On' ? 'On' : 'Off',
     filter: data.filter === 'Active' ? 'Active' : 'Inactive',
@@ -548,14 +555,8 @@ export async function updateAquariumProfile(
   );
   await batch.commit();
   if (data.deviceId === 'SAQ-7K3M-9R2X') {
-    try {
-      if (!rtdb) throw new Error('Realtime Database is unavailable.');
-      const control = ref(rtdb, `devices/${aquariumId}/control`);
-      if (!(await get(control)).exists()) return mapAquarium(aquariumId, nextData);
-      await update(control, { waterLevelProfile: getWaterLevelControl(nextData) });
-    } catch {
-      throw new Error('Aquarium profile saved, but water-level device synchronization failed. Reopen and save the profile to retry.');
-    }
+    try { await syncWaterLevelProfile(aquariumId); }
+    catch { throw new Error('Aquarium profile saved, but water-level device synchronization failed. Reopen and save the profile to retry.'); }
   }
   return mapAquarium(aquariumId, nextData);
 }
@@ -644,8 +645,19 @@ export async function syncDeviceControlProfile(
   if (!rtdb) throw new Error('Realtime Database is unavailable.');
   // Caretakers send commands only; the control profile is owner-written (RTDB rules).
   if (getActiveMembership()?.role === 'caretaker') return;
-  await requireAquariumAccess(aquariumId, 'update');
-  await set(ref(rtdb, `devices/${aquariumId}/control`), profile);
+  const { data } = await requireAquariumAccess(aquariumId, 'update');
+  await set(ref(rtdb, `devices/${aquariumId}/control`), {
+    ...profile, waterLevelProfile: getWaterLevelControl(data as LevelProfileInput),
+  });
+}
+
+async function syncWaterLevelProfile(aquariumId: string) {
+  if (!rtdb) return;
+  const { data } = await requireAquariumAccess(aquariumId, 'update');
+  if (!usesProfileWaterLevel(data as LevelProfileInput)) return;
+  const control = ref(rtdb, `devices/${aquariumId}/control`);
+  if (!(await get(control)).exists()) return;
+  await update(control, { waterLevelProfile: getWaterLevelControl(data as LevelProfileInput) });
 }
 
 export async function publishDeviceCommand(options: {
@@ -656,11 +668,14 @@ export async function publishDeviceCommand(options: {
 }) {
   if (!rtdb || !auth) throw new Error('Realtime Database is unavailable.');
   const { profile } = await requireAquariumAccess(options.aquariumId, 'command');
-  const requestedAt = Date.now();
+  const deviceDatabase = rtdb;
+  const devicePath = `devices/${options.aquariumId}`;
+  const clockOffset = await readServerClockOffset(deviceDatabase);
+  const requestedAt = Math.round(Date.now() + clockOffset);
   const payload = Object.fromEntries(
     Object.entries({
       aquariumId: options.aquariumId,
-      commandId: `${options.type}-${requestedAt}`,
+      commandId: `${options.type}-${requestedAt}-${Math.random().toString(36).slice(2, 10)}`,
       type: options.type,
       requestedAt,
       requestedBy: profile.id,
@@ -669,7 +684,17 @@ export async function publishDeviceCommand(options: {
     }).filter(([, value]) => value !== undefined)
   );
 
-  await set(ref(rtdb, `devices/${options.aquariumId}/commands/latest`), payload);
+  const latest = ref(deviceDatabase, `${devicePath}/commands/latest`);
+  await publishConfirmedCommand(payload as MailboxCommand, {
+    readLatest: async () => (await get(latest)).val(),
+    readAck: async () => (await get(ref(deviceDatabase, `${devicePath}/commandAck/latest`)).catch(() => null))?.val() ?? null,
+    readTelemetry: async () => (await get(ref(deviceDatabase, `${devicePath}/telemetry`))).val(),
+    claim: async (expectedId, next) => (await runTransaction(latest,
+      current => mailboxCommandId(current) === expectedId ? next : undefined,
+      { applyLocally: false })).committed,
+    now: () => Date.now() + clockOffset,
+    pause: () => new Promise(resolve => setTimeout(resolve, 500)),
+  });
 }
 
 export function subscribeToControlProfile(

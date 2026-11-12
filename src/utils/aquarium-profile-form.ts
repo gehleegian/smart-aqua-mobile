@@ -17,7 +17,6 @@ export const INDOOR_GOLDFISH_PRESET = {
   minPh: '6.5',
   maxPh: '7.5',
   minLevel: '70',
-  minQuality: '80',
 } as const;
 
 export function createEmptyAquariumProfileForm(): AquariumProfileFormData {
@@ -32,6 +31,9 @@ export function createEmptyAquariumProfileForm(): AquariumProfileFormData {
     hasFiltrationSystem: '',
     fishCount: '',
     fishWeightsG: [],
+    minQuality: '',
+    minTdsPpm: '',
+    maxTdsPpm: '',
     ...INDOOR_GOLDFISH_PRESET,
   };
 }
@@ -69,6 +71,8 @@ export function populateAquariumProfileForm(
     maxPh: optionalNumber(aquarium.maxPh),
     minLevel: optionalNumber(aquarium.minLevel),
     minQuality: optionalNumber(aquarium.minQuality),
+    minTdsPpm: optionalNumber(aquarium.minTdsPpm),
+    maxTdsPpm: optionalNumber(aquarium.maxTdsPpm),
   };
 }
 
@@ -86,7 +90,8 @@ export function validateAquariumProfileForm(form: AquariumProfileFormData) {
     form.minPh,
     form.maxPh,
     form.minLevel,
-    form.minQuality,
+    form.minTdsPpm,
+    form.maxTdsPpm,
   ];
   if (required.some((value) => !value.trim())) return 'Please complete all fields.';
 
@@ -114,7 +119,8 @@ export function validateAquariumProfileForm(form: AquariumProfileFormData) {
     form.minPh,
     form.maxPh,
     form.minLevel,
-    form.minQuality,
+    form.minTdsPpm,
+    form.maxTdsPpm,
   ].map(Number);
   if (thresholds.some((value) => !Number.isFinite(value))) {
     return 'Monitoring values must be valid numbers.';
@@ -132,8 +138,8 @@ export function validateAquariumProfileForm(form: AquariumProfileFormData) {
   if (Number(form.minLevel) < 0 || Number(form.minLevel) > 100) {
     return 'Minimum water level must be between 0 and 100.';
   }
-  if (Number(form.minQuality) < 0 || Number(form.minQuality) > 100) {
-    return 'Minimum TDS purity must be between 0 and 100.';
+  if (Number(form.minTdsPpm) < 0 || Number(form.minTdsPpm) >= Number(form.maxTdsPpm)) {
+    return 'TDS limits must be non-negative ppm values, with minimum TDS lower than maximum TDS.';
   }
 
   return '';
@@ -166,6 +172,8 @@ export function buildAquariumProfileWriteData(
     minPh: Number(form.minPh),
     maxPh: Number(form.maxPh),
     minLevel: Number(form.minLevel),
-    minQuality: Number(form.minQuality),
+    ...(form.minQuality.trim() ? { minQuality: Number(form.minQuality) } : {}),
+    minTdsPpm: Number(form.minTdsPpm),
+    maxTdsPpm: Number(form.maxTdsPpm),
   };
 }
