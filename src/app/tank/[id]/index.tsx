@@ -46,11 +46,14 @@ export default function TankScreen() {
     () => (aquarium ? assessTelemetry(aquarium, shown, display.source, receivedNow, ruleConfig, engineState) : null),
     [aquarium, display.source, engineState, receivedNow, ruleConfig, shown]
   );
-  const customKeys = useMemo(() => {
-    if (!aquarium) return [];
-    const record = aquarium as unknown as Record<string, unknown>;
-    return getCustomThresholdKeys(getEffectiveThresholds(record, ruleConfig), record, ruleConfig);
-  }, [aquarium, ruleConfig]);
+  const thresholds = useMemo(
+    () => (aquarium ? getEffectiveThresholds(aquarium as unknown as Record<string, unknown>, ruleConfig) : null),
+    [aquarium, ruleConfig]
+  );
+  const customKeys = useMemo(
+    () => (aquarium ? getCustomThresholdKeys(thresholds, aquarium as unknown as Record<string, unknown>, ruleConfig) : []),
+    [aquarium, ruleConfig, thresholds]
+  );
 
   if (data.loading) return <Screen title="Aquarium" back><Loading label="Loading aquarium…" /></Screen>;
   if (!aquarium) {
@@ -108,7 +111,7 @@ export default function TankScreen() {
 
       <NextCleaningCard cleaning={engineState?.cleaning ?? null} now={now} />
 
-      <RecommendationsPanel aquariumId={aquarium.id} aquariumName={aquarium.name} />
+      <RecommendationsPanel aquariumId={aquarium.id} aquariumName={aquarium.name} assessment={assessment} thresholds={thresholds} rules={ruleConfig.rules} />
 
       <Card title="Maintenance" right={<Button label="Log maintenance" compact testID="log-maintenance" onPress={() => setLogging(true)} />}>
         <MaintenanceHistory aquariumId={aquarium.id} />

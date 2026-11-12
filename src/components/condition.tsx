@@ -1,9 +1,9 @@
 // Mobile counterparts of the web's ConditionBadges, ConditionPanel,
 // NextCleaningCard, RecommendationsPanel, LogMaintenanceModal and
-// MaintenanceHistory. They only display server/engine output; no thresholds
-// or recommendation text are defined here.
+// MaintenanceHistory. They only display server/engine output and approved
+// rule text; no thresholds or recommendation text are defined here.
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -24,7 +24,8 @@ import {
   type MaintenanceType,
   type Recommendation,
 } from '@/services/monitoring-service';
-import type { AquariumConditionAssessment, CleaningSummary, ParameterAssessment } from '@/utils/monitoringAssessmentCore';
+import type { AquariumConditionAssessment, CleaningSummary, EffectiveThresholds, ParameterAssessment, RuleConfig } from '@/utils/monitoringAssessmentCore';
+import { buildInsights } from '@/utils/recommendation-insights';
 import { localInputValue, parseLocalDateTime } from '@/utils/local-date-time';
 
 const OVERALL_LABEL = { normal: 'NORMAL', warning: 'WARNING', critical: 'CRITICAL', unavailable: 'UNAVAILABLE' } as const;
@@ -132,14 +133,36 @@ export function useRecommendations(aquariumId: string) {
   return { items, error };
 }
 
-/** Pending recommendations. Applied opens the maintenance log (logging marks it applied); Dismiss only changes status. */
-export function RecommendationsPanel({ aquariumId, aquariumName }: { aquariumId: string; aquariumName: string }) {
+const INSIGHT_TONE = { normal: 'success', warning: 'warning', critical: 'danger', sensor: 'neutral' } as const;
+const INSIGHT_ICON = { normal: '✓', warning: '▲', critical: '◆', sensor: '!' } as const;
+
+/**
+ * Approved recommendations plus short, data-driven insights for every live
+ * reading. Insight guidance is quoted from approved rules (see
+ * recommendation-insights.ts); draft-rule recommendations stay hidden, as on
+ * the web.
+ */
+export function RecommendationsPanel({
+  aquariumId,
+  aquariumName,
+  assessment,
+  thresholds,
+  rules = [],
+}: {
+  aquariumId: string;
+  aquariumName: string;
+  assessment?: AquariumConditionAssessment | null;
+  thresholds?: EffectiveThresholds | null;
+  rules?: RuleConfig[];
+}) {
   const { items, error } = useRecommendations(aquariumId);
-  const pending = items.filter((item) => item.status === 'pending');
+  const pending = items.filter((item) => item.status === 'pending' && item.ruleStatus === 'approved');
+  const insights = buildInsights(assessment, thresholds, rules);
   const [applying, setApplying] = useState<Recommendation | null>(null);
   const [savingId, setSavingId] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [open, setOpen] = useState('');
 
   const dismiss = async (id: string) => {
     setSavingId(id);
@@ -147,30 +170,30 @@ export function RecommendationsPanel({ aquariumId, aquariumName }: { aquariumId:
     try {
       await dismissRecommendation(id);
     } catch {
-      setActionError('Could not update the recommendation. Please try again.');
+      setActionError('Could not update. Try again.');
     } finally {
       setSavingId('');
     }
   };
 
   return (
-    <Card title="Recommendations" right={<Muted>{pending.length} pending</Muted>}>
+    <Card title="Recommendations" right={<Muted>{pending.length} active</Muted>}>
       <Message text={error || actionError} tone="warning" />
       <Message text={notice} tone="success" />
-      {pending.length === 0 ? <Muted>No pending recommendations.</Muted> : null}
       {pending.map((item) => (
         <View key={item.id} style={styles.recommendation} testID="recommendation">
           <View style={styles.rowBetween}>
             <ThemedText type="smallBold" style={styles.flexOne}>{item.title}</ThemedText>
-            <View style={styles.badgeRow}>
-              {item.ruleStatus === 'draft' ? <Badge label="Draft rule" tone="info" /> : null}
-              <SeverityBadge severity={item.severity} />
-            </View>
+            <SeverityBadge severity={item.severity} />
           </View>
-          {item.issueDetected ? <ThemedText type="small">{item.issueDetected}</ThemedText> : null}
-          <Labeled label="Check first" value={item.preCheck} />
-          <Labeled label="Action" value={item.action} />
-          <Labeled label="Why" value={item.basis} />
+          {item.issueDetected ? <Muted>{item.issueDetected}</Muted> : null}
+          <ThemedText type="small">{item.action}</ThemedText>
+          {open === item.id ? (
+            <>
+              <Labeled label="Check first" value={item.preCheck} />
+              <Labeled label="Why" value={item.basis} />
+            </>
+          ) : null}
           <View style={styles.buttonRow}>
             <View style={styles.flexOne}>
               <Button label="Applied" testID="recommendation-applied" compact disabled={savingId === item.id} onPress={() => { setNotice(''); setApplying(item); }} />
@@ -178,9 +201,50 @@ export function RecommendationsPanel({ aquariumId, aquariumName }: { aquariumId:
             <View style={styles.flexOne}>
               <Button label="Dismiss" variant="secondary" compact busy={savingId === item.id} onPress={() => void dismiss(item.id)} />
             </View>
+            <Button label={open === item.id ? 'Less' : 'More'} variant="ghost" compact onPress={() => setOpen(open === item.id ? '' : item.id)} />
           </View>
         </View>
       ))}
+
+      {insights === null ? (
+        <Muted>Waiting for live readings.</Muted>
+      ) : (
+        <View style={styles.insights} testID="insights">
+          {insights.map((insight) => {
+            const expandable = insight.guidance.length > 0;
+            const expanded = open === insight.key;
+            return (
+              <Pressable
+                key={insight.key}
+                disabled={!expandable}
+                onPress={() => setOpen(expanded ? '' : insight.key)}
+                accessibilityRole={expandable ? 'button' : undefined}
+                accessibilityState={expandable ? { expanded } : undefined}
+                style={styles.insight}
+                testID={`insight-${insight.key}`}>
+                <View style={styles.insightRow}>
+                  <Badge label={INSIGHT_ICON[insight.status]} tone={INSIGHT_TONE[insight.status]} />
+                  <View style={styles.flexOne}>
+                    <ThemedText type="smallBold">
+                      {insight.label}{insight.value ? ` · ${insight.value}` : ''}
+                    </ThemedText>
+                    <Muted>{insight.note}{insight.custom ? ' · custom limit' : ''}</Muted>
+                  </View>
+                  {expandable ? <Muted>{expanded ? '−' : '+'}</Muted> : null}
+                </View>
+                {expanded
+                  ? insight.guidance.map((tip) => (
+                      <View key={tip.ruleId} style={styles.tip}>
+                        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.caps}>{tip.when}</ThemedText>
+                        <ThemedText type="small">{tip.action}</ThemedText>
+                      </View>
+                    ))
+                  : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       {applying ? (
         <LogMaintenanceModal
           aquariumId={aquariumId}
@@ -335,6 +399,10 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: Spacing.two },
   recommendation: { gap: 6, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2a5275' },
   labeled: { gap: 2 },
+  insights: { gap: 2, paddingTop: Spacing.one },
+  insight: { paddingVertical: 6, gap: 6 },
+  insightRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  tip: { gap: 2, paddingLeft: Spacing.five },
   caps: { textTransform: 'uppercase', fontSize: 11, letterSpacing: 0.6 },
   buttonRow: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.one },
   modal: { flex: 1 },
