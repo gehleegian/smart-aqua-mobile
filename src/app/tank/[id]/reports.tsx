@@ -9,6 +9,7 @@ import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Loading, Message, Muted, Row, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { generateReport, listReports, manilaDateKey, reportFileUrl, type GeneratedReport, type ReportType } from '@/services/history-reports-service';
+import { describeWaterTrend } from '@/utils/waterTrends';
 
 function formatDuration(ms: number) {
   if (ms <= 0) return '0 min';
@@ -152,6 +153,19 @@ function ReportSummary({ report }: { report: GeneratedReport }) {
       <Row label="Completeness" value={summary.completeness?.completenessPct === null || summary.completeness?.completenessPct === undefined ? '—' : `${summary.completeness.completenessPct}%`} />
       {Object.entries(summary.readings?.perParameter ?? {}).map(([key, stats]) => (
         <Row key={key} label={`${stats.label}${stats.unit ? ` (${stats.unit})` : ''}`} value={stats.avg === null ? 'no valid readings' : `avg ${Number(stats.avg.toFixed(2))} · ${stats.min}–${stats.max} · ${stats.invalid} invalid`} />
+      ))}
+      <ThemedText type="smallBold">Water trends (sampled history)</ThemedText>
+      <Muted>Descriptive changes only, not a forecast or a cleaning recommendation. Equal endpoints do not prove stable water or sustained recovery. Missing readings are not filled.</Muted>
+      {Object.entries(summary.readings?.perParameter ?? {}).map(([key, stats]) => (
+        <View key={`trend:${key}`} style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold">{stats.label}</ThemedText>
+          <ThemedText type="small">{describeWaterTrend(stats.trend, stats.unit)}</ThemedText>
+          {stats.trend ? <Muted>
+            {stats.trend.samples} distinct valid samples; {stats.trend.excluded} excluded or duplicate rows.
+            {stats.trend.first && stats.trend.last ? ` Observed ${formatDateTime(stats.trend.first.at)} to ${formatDateTime(stats.trend.last.at)}.` : ''}
+            {stats.trend.maxGapMs !== null ? ` Largest gap between valid samples: ${formatDuration(stats.trend.maxGapMs)}.` : ''}
+          </Muted> : null}
+        </View>
       ))}
       <ThemedText type="smallBold">Alerts and recommendations</ThemedText>
       <Row label="Alerts" value={`${summary.alerts?.total ?? 0} (${summary.alerts?.bySeverity?.critical ?? 0} critical, ${summary.alerts?.stillOpen ?? 0} open)`} />

@@ -69,7 +69,7 @@ export type ReportType = 'daily' | 'weekly' | 'monthly' | 'custom';
 
 export type ReportSummary = {
   period?: { label?: string };
-  readings?: { rows?: number; perParameter?: Record<string, { label: string; unit: string | null; valid: number; invalid: number; missing: number; min: number | null; max: number | null; avg: number | null }> };
+  readings?: { rows?: number; perParameter?: Record<string, { label: string; unit: string | null; valid: number; invalid: number; missing: number; min: number | null; max: number | null; avg: number | null; trend?: import('@/utils/waterTrends').WaterTrend }> };
   completeness?: { completenessPct: number | null; offlineEvents: number };
   timeInCondition?: { overall?: Record<string, number> };
   alerts?: { total: number; bySeverity: Record<string, number>; resolved: number; stillOpen: number };
