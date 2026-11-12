@@ -28,7 +28,6 @@ import { httpsCallable } from 'firebase/functions';
 import { mapTelemetry } from '@/utils/device-telemetry-parser';
 import { setDeviceTelemetryClockOffsetMs } from '@/utils/device-telemetry';
 import { getActiveMembership } from '@/services/org-context';
-import { getWaterLevelControl } from '@/utils/waterLevelProfile';
 
 import { auth, db, firebaseConfigurationError, functions, rtdb } from '@/firebase';
 import type {

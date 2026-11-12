@@ -170,7 +170,6 @@ export function RecommendationsPanel({
   const [savingId, setSavingId] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
-  const [open, setOpen] = useState('');
 
   const dismiss = async (id: string) => {
     setSavingId(id);
