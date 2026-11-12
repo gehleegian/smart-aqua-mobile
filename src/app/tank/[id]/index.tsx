@@ -15,6 +15,7 @@ import { useMobileData } from '@/hooks/use-mobile-data';
 import { useTheme } from '@/hooks/use-theme';
 import { useOrg } from '@/services/org-context';
 import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
+import { getEffectiveThresholds } from '@/utils/condition-assessment';
 import { assessTelemetry, getTelemetryDisplay } from '@/utils/monitoring-assessment';
 import { sensorValues } from '@/utils/sensor-presentation';
 import { resolveWaterLevel } from '@/utils/waterLevelProfile';
@@ -47,6 +48,10 @@ export default function TankScreen() {
   const assessment = useMemo(
     () => (aquarium ? assessTelemetry(aquarium, shown, display.source, receivedNow, ruleConfig, engineState) : null),
     [aquarium, display.source, engineState, receivedNow, ruleConfig, shown]
+  );
+  const thresholds = useMemo(
+    () => (aquarium ? getEffectiveThresholds(aquarium as unknown as Record<string, unknown>, ruleConfig) : null),
+    [aquarium, ruleConfig]
   );
 
   if (data.loading) return <Screen title="Aquarium" back><Loading label="Loading aquarium…" /></Screen>;
@@ -101,7 +106,7 @@ export default function TankScreen() {
       <AquariumControlPanel key={aquarium.id} aquarium={aquarium} onChanged={data.refresh} canEditSchedule={isOwner} />
       <CommandHistory key={`commands:${aquarium.id}`} aquariumId={aquarium.id} />
 
-      <RecommendationsPanel key={`recommendations:${aquarium.id}`} aquariumId={aquarium.id} aquariumName={aquarium.name} />
+      <RecommendationsPanel key={`recommendations:${aquarium.id}`} aquariumId={aquarium.id} aquariumName={aquarium.name} assessment={assessment} thresholds={thresholds} rules={ruleConfig.rules} />
 
       <NextCleaningCard cleaning={engineState?.cleaning ?? null} now={now} />
 

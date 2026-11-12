@@ -145,7 +145,7 @@ it('keeps equipment handlers explicit: schedule expansion sends nothing, Feed ca
 
 it('keeps recommendations closed until opened and does not apply or dismiss on expansion', async () => {
   await act(async () => { tree = create(createElement(RecommendationsPanel, { aquariumId: 'a', aquariumName: 'Tank' })); });
-  await act(async () => mockRecommendationSubscriptions.get('a')?.([{ id: 'r', aquariumId: 'a', status: 'pending', title: 'Review this recommendation', severity: 'warning', action: 'Check equipment' }]));
+  await act(async () => mockRecommendationSubscriptions.get('a')?.([{ id: 'r', aquariumId: 'a', status: 'pending', ruleStatus: 'approved', title: 'Review this recommendation', severity: 'warning', action: 'Check equipment' }]));
   expect(content()).not.toContain('Review this recommendation');
   await act(async () => button('recommendations-toggle').props.onPress());
   expect(content()).toContain('Review this recommendation');
