@@ -33,7 +33,7 @@ export function Screen({
   tabInset = false,
 }: {
   title: string;
-  eyebrow?: string;
+  eyebrow?: ReactNode;
   children: ReactNode;
   onRefresh?: () => void;
   refreshing?: boolean;
@@ -55,7 +55,7 @@ export function Screen({
           </Pressable>
         ) : null}
         <View style={styles.headerCopy}>
-          {eyebrow ? <ThemedText type="smallBold" style={[styles.eyebrow, { color: theme.textSecondary }]}>{eyebrow}</ThemedText> : null}
+          {typeof eyebrow === 'string' && eyebrow ? <ThemedText type="smallBold" style={[styles.eyebrow, { color: theme.textSecondary }]}>{eyebrow}</ThemedText> : eyebrow || null}
           <ThemedText type="subtitle" accessibilityRole="header" style={styles.screenTitle}>{title}</ThemedText>
         </View>
         {right ? <View style={styles.headerRight}>{right}</View> : null}

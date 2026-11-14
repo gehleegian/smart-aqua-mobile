@@ -40,12 +40,17 @@ export default function TanksScreen() {
     return { aquarium, display, assessment };
   }), [data.aquariums, data.telemetry, engineStates, receivedAt, ruleConfig]);
   const isAdmin = data.profile?.role === 'Admin';
+  const theme = useTheme();
   const ownsAnOrg = org.memberships.some((item) => item.role === 'owner');
 
   return (
     <Screen
       title={isAdmin ? 'Directory' : 'Your aquariums'}
-      eyebrow={isAdmin ? 'SYSTEM ADMINISTRATOR' : `Hello, ${data.profile?.name || 'SmartAqua user'}`}
+      eyebrow={isAdmin ? 'SYSTEM ADMINISTRATOR' : (
+        <ThemedText type="small" style={[styles.greeting, { color: theme.textSecondary }]}>
+          Hello, <ThemedText type="smallBold" style={[styles.greetingName, { color: theme.text }]}>{data.profile?.name || 'SmartAqua user'}</ThemedText>
+        </ThemedText>
+      )}
       onRefresh={data.refresh}
       refreshing={data.refreshing}
       tabInset
@@ -175,6 +180,8 @@ function TankCard({
 }
 
 const styles = StyleSheet.create({
+  greeting: { fontSize: 14, lineHeight: 24 },
+  greetingName: { fontSize: 20, lineHeight: 24 },
   card: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 16 },
   summary: { borderWidth: 1, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   summaryBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1 },
