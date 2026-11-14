@@ -373,7 +373,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
                 onPress={() => void save()}
                 style={[styles.primaryButton, { backgroundColor: theme.accentStrong }]}>
                 {saving ? (
-                  <ActivityIndicator color="#ffffff" />
+                  <ActivityIndicator color="#082f49" />
                 ) : (
                   <ThemedText type="smallBold" style={styles.primaryButtonText}>
                     Save changes
@@ -460,5 +460,5 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: Spacing.two, paddingTop: Spacing.two },
   secondaryButton: { alignItems: 'center', borderRadius: 10, borderWidth: 1, flex: 1, minHeight: 48, justifyContent: 'center' },
   primaryButton: { alignItems: 'center', borderRadius: 10, flex: 1, minHeight: 48, justifyContent: 'center' },
-  primaryButtonText: { color: '#ffffff' },
+  primaryButtonText: { color: '#082f49' },
 });

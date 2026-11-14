@@ -9,7 +9,7 @@
       "smartaqua",
       "smartaquamobile"
     ],
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.smartaqua.pro"

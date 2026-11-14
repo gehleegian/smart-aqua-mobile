@@ -341,7 +341,7 @@ const styles = StyleSheet.create({
   errorBox: { borderWidth: 1, borderRadius: 12, padding: Spacing.two, backgroundColor: 'rgba(127, 29, 29, 0.18)' },
   segmented: { flexDirection: 'row', borderWidth: 1, borderRadius: 14, padding: 4, gap: 4 },
   segment: { flex: 1, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
-  whiteText: { color: '#ffffff' },
+  whiteText: { color: '#082f49' }, // text on the sky-blue fill
   disabled: { opacity: 0.45 },
   controlCard: { gap: 12 },
   controlRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two },

@@ -12,12 +12,13 @@ function luminance(hex: string) {
   return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
 }
 function contrast(a: string, b: string) { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
-it('soft surfaces avoid white while body, secondary and status text preserve contrast', () => {
+it('light surfaces (white cards on a sky-tinted page) keep text, status colours and outlines readable', () => {
+  expect(lightPalette.panel).toBe('#ffffff');
   for (const surface of [lightPalette.background, lightPalette.panel, lightPalette.backgroundElement, lightPalette.accentSoft, lightPalette.backgroundSelected]) {
-    expect(surface).not.toBe('#ffffff');
     for (const text of [lightPalette.text, lightPalette.textSecondary, lightPalette.accent, lightPalette.success, lightPalette.warning, lightPalette.danger]) expect(contrast(text, surface)).toBeGreaterThanOrEqual(4.5);
   }
-  expect(contrast('#ffffff', lightPalette.accentStrong)).toBeGreaterThanOrEqual(4.5);
+  // Text on the sky-blue fill is navy: white on #54b6f2 is only about 2.3:1.
+  expect(contrast(lightPalette.onAccent, lightPalette.accentStrong)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(lightPalette.border, lightPalette.background)).toBeGreaterThanOrEqual(3);
 });
 it('restores saved appearance and notifies every subscriber when changed', async () => {
@@ -35,9 +36,9 @@ it('shared themed surfaces/text react to the preference and switching back keeps
   function Probe() { const theme = useTheme(); return <ThemedText testID="theme" style={{ backgroundColor: theme.background }}>Readable</ThemedText>; }
   let tree: ReturnType<typeof create>;
   await act(async () => { setThemeMode('light'); tree = create(<Probe />); });
-  expect(JSON.stringify(tree!.toJSON())).toContain('#dce5e3');
-  expect(JSON.stringify(tree!.toJSON())).toContain('#243b3e');
+  expect(JSON.stringify(tree!.toJSON())).toContain('#eef7fd');
+  expect(JSON.stringify(tree!.toJSON())).toContain('#0f172a');
   await act(async () => setThemeMode('dark'));
-  expect(JSON.stringify(tree!.toJSON())).toContain('#071c24');
+  expect(JSON.stringify(tree!.toJSON())).toContain('#000000');
   await act(async () => tree!.unmount());
 });

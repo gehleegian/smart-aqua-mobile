@@ -1,8 +1,9 @@
-/** Shared visual direction with the web light theme: no white page/card surfaces. */
+/** Light theme, shared with the web: white cards on a light sky-tinted page, sky-blue accent. */
 export const lightPalette = {
-  text: '#243b3e', background: '#dce5e3', panel: '#e7eeeb',
-  backgroundElement: '#d3dfdc', backgroundSelected: '#cfdfda',
-  textSecondary: '#4c6364', border: '#6b837d',
-  accent: '#17685f', accentStrong: '#17685f', accentSoft: '#cfdfda',
-  success: '#236747', warning: '#80520c', danger: '#a3344a',
+  text: '#0f172a', background: '#eef7fd', panel: '#ffffff',
+  backgroundElement: '#e8f4fc', backgroundSelected: '#dcedf9',
+  textSecondary: '#475569', border: '#6492b2', // 3:1 so input outlines stay visible
+  accent: '#0369a1', accentStrong: '#54b6f2', accentSoft: '#e0f2fe',
+  onAccent: '#082f49',
+  success: '#047857', warning: '#92400e', danger: '#be123c', dangerStrong: '#be123c',
 } as const;

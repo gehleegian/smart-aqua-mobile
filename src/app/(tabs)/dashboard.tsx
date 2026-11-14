@@ -13,8 +13,7 @@ import { sensorValues } from '@/utils/sensor-presentation';
 import { useTheme } from '@/hooks/use-theme';
 import { readPendingInvite, useOrg } from '@/services/org-context';
 import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
-import type { Aquarium, DeviceTelemetry } from '@/types/domain';
-import type { AquariumEngineState, RuleConfigSnapshot } from '@/utils/condition-assessment';
+import type { Aquarium } from '@/types/domain';
 import { assessTelemetry, getTelemetryDisplay } from '@/utils/monitoring-assessment';
 
 export default function TanksScreen() {
@@ -34,6 +33,12 @@ export default function TanksScreen() {
     void readPendingInvite().then((token) => setPendingInvite(Boolean(token)));
   }, [org.memberships.length]);
 
+  const receivedAt = Math.max(now, data.telemetryReceivedAt);
+  const tanks = useMemo(() => data.aquariums.map((aquarium) => {
+    const display = getTelemetryDisplay(data.telemetry[aquarium.id], null, receivedAt);
+    const assessment = assessTelemetry(aquarium, display.telemetry, display.source, receivedAt, ruleConfig, engineStates[aquarium.id] ?? null);
+    return { aquarium, display, assessment };
+  }), [data.aquariums, data.telemetry, engineStates, receivedAt, ruleConfig]);
   const isAdmin = data.profile?.role === 'Admin';
   const ownsAnOrg = org.memberships.some((item) => item.role === 'owner');
 
@@ -85,14 +90,13 @@ export default function TanksScreen() {
               </Muted>
             </Card>
           ) : null}
-          {data.aquariums.map((aquarium) => (
+          {tanks.length ? <AttentionSummary tanks={tanks} onAlerts={() => router.push('/alerts')} /> : null}
+          {tanks.map(({ aquarium, display, assessment }) => (
             <TankCard
               key={aquarium.id}
               aquarium={aquarium}
-              telemetry={data.telemetry[aquarium.id]}
-              receivedAt={Math.max(now, data.telemetryReceivedAt)}
-              ruleConfig={ruleConfig}
-              engineState={engineStates[aquarium.id] ?? null}
+              display={display}
+              assessment={assessment}
               onPress={() => router.push(`/tank/${aquarium.id}`)}
             />
           ))}
@@ -102,51 +106,67 @@ export default function TanksScreen() {
   );
 }
 
+type TankDisplay = ReturnType<typeof getTelemetryDisplay>;
+type TankAssessment = ReturnType<typeof assessTelemetry>;
+
+/** Same idea as the web Monitoring indicator: counts only tanks with live data. */
+function AttentionSummary({ tanks, onAlerts }: {
+  tanks: { display: TankDisplay; assessment: TankAssessment }[];
+  onAlerts: () => void;
+}) {
+  const theme = useTheme();
+  const live = tanks.filter((tank) => tank.display.state === 'live');
+  const critical = live.filter((tank) => tank.assessment.overallSeverity === 'critical').length;
+  const warning = live.filter((tank) => tank.assessment.overallSeverity === 'warning').length;
+  return (
+    <View accessibilityRole="summary" accessibilityLiveRegion="polite" style={[styles.summary, { backgroundColor: theme.panel, borderColor: theme.border }]}>
+      <View style={styles.summaryBadges}>
+        {critical ? <Badge label={`${critical} Critical`} tone="danger" icon="◆" /> : null}
+        {warning ? <Badge label={`${warning} Warning`} tone="warning" icon="▲" /> : null}
+        {!critical && !warning ? <Muted>{live.length ? 'No active warnings' : 'No live data from any tank yet'}</Muted> : null}
+      </View>
+      {critical || warning ? <Button label="View alerts" variant="secondary" compact onPress={onAlerts} /> : null}
+    </View>
+  );
+}
+
 function TankCard({
   aquarium,
-  telemetry,
-  receivedAt,
-  ruleConfig,
-  engineState,
+  display,
+  assessment,
   onPress,
 }: {
   aquarium: Aquarium;
-  telemetry: DeviceTelemetry | null | undefined;
-  receivedAt: number;
-  ruleConfig: RuleConfigSnapshot;
-  engineState: AquariumEngineState | null;
+  display: TankDisplay;
+  assessment: TankAssessment;
   onPress: () => void;
 }) {
   const theme = useTheme();
-  const display = getTelemetryDisplay(telemetry, null, receivedAt);
-  const readings = sensorValues(aquarium, display.telemetry);
-  // The server-side `condition` summary on the aquarium doc first; the client engine only as a fallback.
-  const assessment = useMemo(
-    () => assessTelemetry(aquarium, display.telemetry, display.source, receivedAt, ruleConfig, engineState),
-    [aquarium, display.source, display.telemetry, engineState, receivedAt, ruleConfig]
-  );
+  const live = display.state === 'live';
+  // Readings only from live data; an offline device's last values are not shown as current.
+  const readings = live ? sensorValues(aquarium, display.telemetry) : null;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${aquarium.name}, ${assessment.overallSeverity}`} testID={`tank-${aquarium.name}`} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${aquarium.name}, ${live ? assessment.overallSeverity : 'no live data'}`} testID={`tank-${aquarium.name}`} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
       <View style={[styles.card, { backgroundColor: theme.panel, borderColor: theme.border }]}>
         <View style={styles.rowBetween}>
           <View style={[styles.tankIcon, { backgroundColor: theme.accentSoft }]}><AppIcon name="fish" size={24} /></View>
           <View style={styles.flexOne}>
             <ThemedText type="default" style={styles.title}>{aquarium.name}</ThemedText>
             <Muted>
-              {display.state === 'live' ? 'Live' : display.state === 'offline' ? 'Device offline' : 'No live data'}
+              {live ? 'Live' : display.state === 'offline' ? 'Device offline' : 'No live data'}
               {aquarium.fishCount !== undefined ? ` · ${aquarium.fishCount} fish` : ''}
             </Muted>
           </View>
           <View style={styles.badges}>
             {aquarium.status === 'setup' ? <Badge label="Setup" tone="warning" /> : null}
-            <SeverityBadge severity={assessment.overallSeverity} />
+            {live ? <SeverityBadge severity={assessment.overallSeverity} /> : null}
           </View>
         </View>
         <View style={[styles.readings, { borderTopColor: theme.border }]}>
-          {[['Temperature', readings.temperature], ['pH', readings.ph], ['TDS', readings.tds]].map(([label, value]) => <View key={label} style={styles.reading}>
+          {readings ? [['Temperature', readings.temperature], ['pH', readings.ph], ['TDS', readings.tds]].map(([label, value]) => <View key={label} style={styles.reading}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.readingLabel}>{label}</ThemedText>
             <ThemedText type="smallBold" style={styles.readingValue}>{value}</ThemedText>
-          </View>)}
+          </View>) : <Muted>No current readings. {display.state === 'offline' ? 'The device is offline.' : 'Waiting for the device.'}</Muted>}
         </View>
         <View style={styles.openRow}><ThemedText type="smallBold" style={{ color: theme.accent }}>View aquarium</ThemedText><AppIcon name="chevron" size={16} /></View>
       </View>
@@ -155,7 +175,9 @@ function TankCard({
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 22, padding: 18, gap: 16 },
+  card: { borderWidth: 1, borderRadius: 18, padding: 18, gap: 16 },
+  summary: { borderWidth: 1, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  summaryBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flex: 1 },
   rowBetween: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   flexOne: { flex: 1, gap: 2 },
   title: { fontWeight: '700' },

@@ -51,6 +51,7 @@ export function ConditionPanel({
   /** Gian's digital module: Clear/Cloudy category, shown as-is (no NTU is invented). */
   turbidityState?: 'Clear' | 'Cloudy';
 }) {
+  const theme = useTheme();
   const custom = new Set(customKeys);
   const PARAMETER_KEY: Record<string, string> = {
     temperature: 'temperatureC', ph: 'ph', tds: 'tdsPpm', turbidity: 'turbidity', waterLevel: 'waterLevelPercent',
@@ -83,6 +84,10 @@ export function ConditionPanel({
               {item.parameter === 'turbidity' && turbidityState ? ` · ${turbidityState}` : ''}
             </ThemedText>
             <Muted>{item.message}</Muted>
+            {/* Action text only from the matched, approved IF-THEN rule. */}
+            {(item.severity === 'warning' || item.severity === 'critical') && item.recommendation
+              ? <ThemedText type="small" style={{ color: theme.accent }}>Recommended action: {item.recommendation}</ThemedText>
+              : null}
           </View>
           <View style={styles.badgeColumn}>
             <ParameterStatusBadge item={item} />
@@ -162,6 +167,7 @@ export function RecommendationsPanel({
   thresholds?: EffectiveThresholds | null;
   rules?: RuleConfig[];
 }) {
+  const theme = useTheme();
   const { items, error, loading } = useRecommendations(aquariumId);
   const pending = items.filter((item) => item.status === 'pending' && item.ruleStatus === 'approved');
   const insights = buildInsights(assessment, thresholds, rules);
@@ -190,7 +196,7 @@ export function RecommendationsPanel({
       <Message text={notice} tone="success" />
       {loading ? <Muted>Loading recommendations…</Muted> : null}
       {pending.map((item) => (
-        <View key={item.id} style={styles.recommendation} testID="recommendation">
+        <View key={item.id} style={[styles.recommendation, { borderTopColor: theme.border }]} testID="recommendation">
           <View style={styles.rowBetween}>
             <ThemedText type="smallBold" style={styles.flexOne}>{item.title}</ThemedText>
             <SeverityBadge severity={item.severity} />
@@ -405,7 +411,7 @@ const styles = StyleSheet.create({
   badgeColumn: { alignItems: 'flex-end', gap: 4 },
   parameterRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two, paddingVertical: Spacing.one },
   rowBetween: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: Spacing.two },
-  recommendation: { gap: 6, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2a5275' },
+  recommendation: { gap: 6, paddingVertical: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   labeled: { gap: 2 },
   insights: { gap: 2, paddingTop: Spacing.one },
   insight: { paddingVertical: 6, gap: 6 },

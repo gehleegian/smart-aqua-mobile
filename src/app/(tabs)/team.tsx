@@ -5,6 +5,7 @@ import { Alert, Share, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Loading, Message, Muted, Screen } from '@/components/ui';
+import { useTheme } from '@/hooks/use-theme';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useOrg } from '@/services/org-context';
@@ -32,6 +33,7 @@ export default function TeamScreen() {
 }
 
 function TeamContent() {
+  const theme = useTheme();
   const { user } = useAuth();
   const { active, isOwner } = useOrg();
   const orgId = active?.orgId ?? null;
@@ -142,7 +144,7 @@ function TeamContent() {
           const isSelf = member.uid === user?.uid;
           const lastOwner = member.role === 'owner' && ownersRemainingWithout(members, member.uid) === 0;
           return (
-            <View key={member.uid} style={styles.member}>
+            <View key={member.uid} style={[styles.member, { borderTopColor: theme.border }]}>
               <View style={styles.rowBetween}>
                 <View style={styles.flexOne}>
                   <ThemedText type="smallBold">{member.displayName}{isSelf ? ' (you)' : ''}</ThemedText>
@@ -213,7 +215,7 @@ function TeamContent() {
       <DisclosureCard key={`pending:${orgId}`} title="Pending invites" summary={`${invites.length} waiting for acceptance`} icon="team">
         {invites.length === 0 ? <Muted>No pending invites.</Muted> : null}
         {invites.map((invite) => (
-          <View key={invite.id} style={styles.member}>
+          <View key={invite.id} style={[styles.member, { borderTopColor: theme.border }]}>
             <ThemedText type="smallBold">{invite.email}</ThemedText>
             <Muted>Tanks: {invite.aquariumIds.map(tankName).join(', ')} · expires {formatDateTime(invite.expiresAt)}</Muted>
             <Button label="Revoke" variant="secondary" compact busy={busy === `revoke-${invite.id}`} onPress={() => void run(`revoke-${invite.id}`, () => revokeInvite(invite.id), 'Invite revoked.')} />
@@ -241,7 +243,7 @@ function TankPicker({ aquariums, selected, onToggle }: { aquariums: OrgAquariumO
 }
 
 const styles = StyleSheet.create({
-  member: { gap: 10, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#24434d' },
+  member: { gap: 10, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
   rowBetween: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
   flexOne: { flex: 1 },
   buttonRow: { gap: Spacing.two },
