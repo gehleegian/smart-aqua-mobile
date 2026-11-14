@@ -1,22 +1,26 @@
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
-import { Colors } from '@/constants/theme';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useColorScheme, View } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 import { AppBootstrap } from '@/components/app-bootstrap';
 import { AuthProvider } from '@/context/auth-context';
 
 export default function RootLayout() {
+  const colors = useTheme();
+  const base = useColorScheme() === 'light' ? DefaultTheme : DarkTheme;
   return (
     <AuthProvider>
-      <ThemeProvider value={{ ...DarkTheme, colors: { ...DarkTheme.colors,
-        background: Colors.dark.background, card: Colors.dark.panel,
-        primary: Colors.dark.accent, text: Colors.dark.text, border: Colors.dark.border } }}>
-        <View style={styles.background}>
+      <ThemeProvider value={{ ...base, colors: { ...base.colors,
+        background: colors.background, card: colors.panel,
+        primary: colors.accent, text: colors.text, border: colors.border } }}>
+        <StatusBar style="auto" />
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
           <AppBootstrap />
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: Colors.dark.background },
+              contentStyle: { backgroundColor: colors.background },
             }}
           />
         </View>
@@ -24,10 +28,3 @@ export default function RootLayout() {
     </AuthProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    backgroundColor: Colors.dark.background,
-  },
-});

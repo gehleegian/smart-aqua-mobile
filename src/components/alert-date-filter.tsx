@@ -40,7 +40,7 @@ export function AlertDateFilter({ value, onChange }: { value: string; onChange: 
                 accessibilityLabel={displayAlertDate(date)} accessibilityState={{ selected: value === date }}
                 onPress={() => { onChange(date); setOpen(false); }}
                 style={[styles.day, { backgroundColor: date === value ? theme.accentStrong : 'transparent', borderRadius: 12 }]}>
-                <ThemedText type="smallBold" style={{ color: date === value ? '#ffffff' : date.startsWith(month) ? theme.text : theme.textSecondary, opacity: date.startsWith(month) ? 1 : 0.45 }}>{Number(date.slice(-2))}</ThemedText>
+                <ThemedText type="smallBold" style={{ color: date === value ? theme.onAccent : date.startsWith(month) ? theme.text : theme.textSecondary, opacity: date.startsWith(month) ? 1 : 0.45 }}>{Number(date.slice(-2))}</ThemedText>
               </Pressable>)}
             </View>
             <Button label="Show all dates" variant="secondary" onPress={() => { onChange(''); setOpen(false); }} />

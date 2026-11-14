@@ -1,10 +1,12 @@
 /**
- * Learn more about light and dark modes:
+ * Light and dark follow the phone's system appearance
+ * (app.json userInterfaceStyle: "automatic").
  * https://docs.expo.dev/guides/color-schemes/
  */
+import { useColorScheme } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 
 export function useTheme() {
-  return Colors.dark;
+  return useColorScheme() === 'light' ? Colors.light : Colors.dark;
 }

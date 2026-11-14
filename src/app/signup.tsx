@@ -84,7 +84,7 @@ export default function SignupScreen() {
               accessibilityRole="button"
               onPress={() => void handleSignup()}
               style={({ pressed }) => [styles.primaryButton, { backgroundColor: theme.accentStrong }, (pressed || submitting || Boolean(firebaseError)) && styles.buttonDisabled]}>
-              {submitting ? <ActivityIndicator color="#ffffff" /> : (
+              {submitting ? <ActivityIndicator color="#082f49" /> : (
                 <ThemedText type="smallBold" style={styles.primaryButtonText}>Create Account</ThemedText>
               )}
             </Pressable>
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
   input: { minHeight: 52, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16 },
   errorBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(248, 113, 113, 0.1)' },
   primaryButton: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  primaryButtonText: { color: '#ffffff' },
+  primaryButtonText: { color: '#082f49' },
   buttonDisabled: { opacity: 0.55 },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.two },
 });

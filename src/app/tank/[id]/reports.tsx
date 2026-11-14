@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { DisclosureCard } from '@/components/disclosure-card';
 import { Badge, Button, Card, Choice, Field, formatDateTime, Loading, Message, Muted, Row, Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { generateReport, listReports, manilaDateKey, reportFileUrl, type GeneratedReport, type ReportType } from '@/services/history-reports-service';
 
 function formatDuration(ms: number) {
@@ -20,6 +21,7 @@ function formatDuration(ms: number) {
 
 /** FR21: list, in-app summary, generate (generateMonitoringReport), and PDF/CSV through the share sheet. */
 export default function ReportsScreen() {
+  const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [reports, setReports] = useState<GeneratedReport[] | null>(null);
   const [selected, setSelected] = useState<GeneratedReport | null>(null);
@@ -111,7 +113,7 @@ export default function ReportsScreen() {
       {reports === null ? <Loading label="Loading reports…" /> : reports.length === 0 ? <Card><Muted>No reports yet.</Muted></Card> : (
         <DisclosureCard key={id} title="Saved reports" summary={`${reports.length} available · summaries, PDF and CSV`} icon="assessment" maxHeight={440}>
           {reports.map((report) => (
-            <View key={report.id} style={styles.item}>
+            <View key={report.id} style={[styles.item, { borderTopColor: theme.border }]}>
               <View style={styles.rowBetween}>
                 <ThemedText type="smallBold" style={styles.flexOne}>{report.periodLabel || report.reportType}</ThemedText>
                 <Badge label={report.reportType} />
@@ -166,7 +168,7 @@ function ReportSummary({ report }: { report: GeneratedReport }) {
 }
 
 const styles = StyleSheet.create({
-  item: { gap: 10, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#24434d' },
+  item: { gap: 10, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
   rowBetween: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   flexOne: { flex: 1 },
   buttons: { flexDirection: 'row', gap: 6, paddingTop: 4 },

@@ -90,7 +90,7 @@ export default function VerifyEmailScreen() {
 
           {message ? (
             <View style={styles.successBox}>
-              <ThemedText type="small" style={styles.successText}>{message}</ThemedText>
+              <ThemedText type="small" style={{ color: theme.success }}>{message}</ThemedText>
             </View>
           ) : null}
           {error || verificationError ? (
@@ -106,7 +106,7 @@ export default function VerifyEmailScreen() {
             disabled={checking}
             onPress={() => void handleCheck()}
             style={({ pressed }) => [styles.primaryButton, { backgroundColor: theme.accentStrong }, (pressed || checking) && styles.disabled]}>
-            {checking ? <ActivityIndicator color="#ffffff" /> : (
+            {checking ? <ActivityIndicator color="#082f49" /> : (
               <ThemedText type="smallBold" style={styles.primaryText}>I Have Verified My Email</ThemedText>
             )}
           </Pressable>
@@ -139,10 +139,9 @@ const styles = StyleSheet.create({
   title: { textAlign: 'center', fontSize: 30, lineHeight: 36 },
   centerText: { textAlign: 'center' },
   successBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(52, 211, 153, 0.1)' },
-  successText: { color: '#6ee7b7' },
   errorBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(248, 113, 113, 0.1)' },
   primaryButton: { minHeight: 50, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { color: '#ffffff' },
+  primaryText: { color: '#082f49' },
   secondaryButton: { minHeight: 50, borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', justifyContent: 'center' },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.two },
   disabled: { opacity: 0.55 },
