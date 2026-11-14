@@ -10,7 +10,7 @@ import { Badge, Button, Card, Choice, Field, Message, Muted, Row, Screen } from 
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useMobileData } from '@/hooks/use-mobile-data';
-import { useTheme } from '@/hooks/use-theme';
+import { useAppearance, useTheme } from '@/hooks/use-theme';
 import { auth } from '@/firebase';
 import { usingEmulators } from '@/firebase-emulators';
 import { currentUserFactors, mfaEnabled, mfaFlows, mfaMockMode } from '@/services/mfa-service';
@@ -25,9 +25,14 @@ export default function SettingsScreen() {
   const { active } = useOrg();
   const isAdmin = profile?.role === 'Admin';
   const theme = useTheme();
+  const { mode, setMode } = useAppearance();
 
   return (
     <Screen title="Settings" eyebrow="Make it yours" tabInset>
+      <Card title="Appearance">
+        <Muted>Choose soft light surfaces or the existing dark theme. This preference is saved on this device.</Muted>
+        <Choice options={[{ value: 'light', label: 'Soft light' }, { value: 'dark', label: 'Dark' }]} value={mode} onChange={setMode} />
+      </Card>
       <Card title="Account" right={isAdmin ? <Badge label="Admin" tone="info" /> : <RoleBadge />}>
         <View style={styles.account}>
           <View style={[styles.avatar, { backgroundColor: theme.accentSoft }]}>

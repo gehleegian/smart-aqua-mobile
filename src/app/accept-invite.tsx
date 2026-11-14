@@ -13,6 +13,7 @@ export default function AcceptInviteScreen() {
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [accepted, setAccepted] = useState<Awaited<ReturnType<typeof acceptInvite>> | null>(null);
 
   useEffect(() => {
     void readPendingInvite().then(setToken);
@@ -23,11 +24,14 @@ export default function AcceptInviteScreen() {
     setBusy(true);
     setError('');
     try {
-      const result = await acceptInvite(token);
-      await clearPendingInvite();
-      if (user) await refreshOrgContext(user.uid);
+      const result = accepted ?? await acceptInvite(token);
+      setAccepted(result);
+      if (!user) throw new Error('Sign in again to finish opening your invited aquariums.');
+      await refreshOrgContext(user.uid);
       setActiveOrg(result.orgId);
-      router.replace('/dashboard');
+      await clearPendingInvite();
+      const aquariumId = result.aquariumIds[0];
+      router.replace(aquariumId ? `/tank/${aquariumId}` : '/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The invite could not be accepted.');
     } finally {

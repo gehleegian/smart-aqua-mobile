@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AquariumControlPanel } from '@/components/aquarium-control-panel';
+import { MonitoringNotice, MonitoringProblems } from '@/components/monitoring-attention';
+import { monitoringAttention } from '@/utils/monitoring-attention';
 import { AquariumProfileModal } from '@/components/aquarium-profile-modal';
 import { CommandHistory } from '@/components/command-status';
 import { LogMaintenanceModal, MaintenanceHistory, NextCleaningCard, RecommendationsPanel } from '@/components/condition';
@@ -10,10 +12,11 @@ import { DisclosureCard } from '@/components/disclosure-card';
 import { AppIcon, type AppIconName } from '@/components/app-icon';
 import { AlertList } from '@/components/alert-list';
 import { ThemedText } from '@/components/themed-text';
-import { Badge, Button, Card, formatDateTime, Loading, Message, Muted, NavigationRow, Row, Screen, SeverityBadge } from '@/components/ui';
+import { Badge, Button, Card, Choice, formatDateTime, Loading, Message, Muted, NavigationRow, Row, Screen, SeverityBadge } from '@/components/ui';
 import { useMobileData } from '@/hooks/use-mobile-data';
 import { useTheme } from '@/hooks/use-theme';
 import { useOrg } from '@/services/org-context';
+import { useAuth } from '@/context/auth-context';
 import { useAquariumEngineStates, useRuleConfig } from '@/services/rule-config-service';
 import { getEffectiveThresholds } from '@/utils/condition-assessment';
 import { assessTelemetry, getTelemetryDisplay } from '@/utils/monitoring-assessment';
@@ -22,6 +25,13 @@ import { resolveWaterLevel } from '@/utils/waterLevelProfile';
 import type { Aquarium, DeviceTelemetry } from '@/types/domain';
 
 export default function TankScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const org = useOrg();
+  const { user } = useAuth();
+  return <TankContent key={`${user?.uid}:${org.active?.orgId}:${org.role}:${id}`} />;
+}
+
+function TankContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const theme = useTheme();
@@ -66,6 +76,8 @@ export default function TankScreen() {
   const state = display.state;
   const values = sensorValues(aquarium, shown);
   const caption = display.isLastKnown ? 'Last known reading' : state === 'live' ? 'Live telemetry' : 'Waiting for telemetry';
+  const attention = monitoringAttention(assessment, shown, display.source);
+  const severity = (parameter: string) => attention.findings.find(item => item.parameter === parameter)?.severity;
 
   return (
     <Screen
@@ -76,6 +88,13 @@ export default function TankScreen() {
       refreshing={data.refreshing}
       right={<Badge label={state === 'live' ? 'Live' : state === 'offline' ? 'Device offline' : 'No live data'} tone={state === 'live' ? 'success' : 'neutral'} />}>
       <Message text={notice} tone="success" />
+      <Card title={`Organization: ${active?.org.name ?? 'Not selected'}`}>
+        <Muted>Signed in as {data.profile?.name ?? 'User'} · {isOwner ? 'Owner' : 'Caretaker'}</Muted>
+        <ThemedText type="smallBold">Aquarium</ThemedText>
+        <Choice options={data.aquariums.map(item => ({ value: item.id, label: item.name }))} value={aquarium.id}
+          onChange={next => { if (data.aquariums.some(item => item.id === next)) router.replace(`/tank/${next}`); }} />
+      </Card>
+      <MonitoringNotice attention={attention} onRecommendations={() => router.push(`/tank/${aquarium.id}/recommendations`)} onAssessment={() => router.push(`/tank/${aquarium.id}/assessment`)} />
       {aquarium.status === 'setup' ? (
         <Card title="Finish setup">
           <Muted>{isOwner ? 'Add the tank size, filter and fish so the rules engine can use this tank’s profile.' : 'The owner has not finished setting up this tank yet.'}</Muted>
@@ -90,15 +109,16 @@ export default function TankScreen() {
           </ThemedText>
         ) : null}
       <View style={styles.metricGrid}>
-        <Metric label="Temperature" value={values.temperature} icon="temperature" caption={caption} />
-        <Metric label="Water level" value={values.waterLevel} icon="water" caption={caption} />
-        <Metric label="TDS" value={values.tds} icon="waves" caption={caption} />
-        <Metric label="pH level" value={values.ph} icon="water" caption={caption} />
-        <Metric label="Turbidity" value={values.turbidity} icon="waves" caption={values.turbidity === 'Unknown' || values.turbidity === 'Sensor error' ? values.turbidityDetail : caption} />
-        <Metric label="Power status" value={values.power} icon="power" caption={caption} />
+        <Metric label="Temperature" severity={severity('temperature')} value={values.temperature} icon="temperature" caption={caption} />
+        <Metric label="Water level" severity={severity('waterLevel')} value={values.waterLevel} icon="water" caption={caption} />
+        <Metric label="TDS" severity={severity('tds')} value={values.tds} icon="waves" caption={caption} />
+        <Metric label="pH level" severity={severity('ph')} value={values.ph} icon="water" caption={caption} />
+        <Metric label="Turbidity" severity={severity('turbidity')} value={values.turbidity} icon="waves" caption={values.turbidity === 'Unknown' || values.turbidity === 'Sensor error' ? values.turbidityDetail : caption} />
+        <Metric label="Power status" severity={severity('power')} value={values.power} icon="power" caption={caption} />
       </View>
         <WaterLevelMessage aquarium={aquarium} telemetry={shown} />
         <Message text={id ? data.telemetryErrors[id] ?? '' : ''} tone="warning" />
+      <MonitoringProblems attention={attention} thresholds={thresholds} />
       <Card title="Aquarium overview" right={assessment ? <SeverityBadge severity={assessment.overallSeverity} /> : null}>
         <NavigationRow title="View assessment" subtitle="Condition details and calibration notes" icon="assessment" onPress={() => router.push(`/tank/${aquarium.id}/assessment`)} />
       </Card>
@@ -157,15 +177,16 @@ function WaterLevelMessage({ aquarium, telemetry }: WaterLevelProps) {
     ? <Message text={level.message.replace(/^Live telemetry; /, '')} tone="warning" /> : null;
 }
 
-function Metric({ label, value, icon, caption }: { label: string; value: string; icon: AppIconName; caption: string }) {
+function Metric({ label, value, icon, caption, severity }: { label: string; value: string; icon: AppIconName; caption: string; severity?: string }) {
   const theme = useTheme();
   const status = ['Sensor error', 'Unavailable', '—', '--'].includes(value) ? 'Reading unavailable' : caption;
   return (
-    <View style={[styles.metric, { borderColor: theme.border, backgroundColor: theme.panel }]} accessible accessibilityLabel={`${label}: ${value}. ${status}.`}>
+    <View style={[styles.metric, { borderColor: severity === 'critical' ? theme.danger : severity === 'warning' ? theme.warning : theme.border, backgroundColor: theme.panel }]} accessible accessibilityLabel={`${label}: ${value}. ${severity ?? status}.`}>
       <AppIcon name={icon} size={19} />
       <ThemedText type="small" themeColor="textSecondary">{label}</ThemedText>
       <ThemedText type="default" style={[styles.metricValue, value.length > 12 && { fontSize: 17 }]}>{value}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary" style={styles.metricCaption}>{status}</ThemedText>
+      {severity === 'warning' || severity === 'critical' ? <SeverityBadge severity={severity} /> : null}
     </View>
   );
 }

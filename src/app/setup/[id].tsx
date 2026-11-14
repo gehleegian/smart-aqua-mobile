@@ -10,6 +10,9 @@ import { useOrg } from '@/services/org-context';
 import { useRuleConfig } from '@/services/rule-config-service';
 import type { Aquarium } from '@/types/domain';
 import { parseFishWeights, resizeFishWeights } from '@/utils/aquarium-profile';
+import { HardwareChecklist } from '@/components/hardware-checklist';
+import { readHardwareSetup, confirmHardwareSetup } from '@/services/hardware-setup-service';
+import { needsHardwareConfirmation, parseHardwareInventory, type HardwareInventory } from '@/utils/hardwareInventory';
 import {
   computeBioload,
   PARAMETER_LABELS,
@@ -20,7 +23,7 @@ import {
   type RangeThreshold,
 } from '@/utils/monitoringAssessmentCore';
 
-const STEPS = ['Tank', 'Filter', 'Fish', 'Thresholds'] as const;
+const STEPS = ['Tank', 'Hardware', 'Filter', 'Fish', 'Thresholds'] as const;
 type StepName = typeof STEPS[number];
 const BIOLOAD_LABEL: Record<string, string> = { light: 'Light', moderate: 'Moderate', heavy: 'Heavy' };
 /** The working volume is flagged when it differs this much from L×W×H (same as the web). */
@@ -67,16 +70,20 @@ export default function SetupWizardScreen() {
   const [fishWeights, setFishWeights] = useState<string[]>(['']);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [hardware, setHardware] = useState<HardwareInventory>({ sensors: [], equipment: [] });
+  const [hardwareRequired, setHardwareRequired] = useState(false);
+  const [hardwareAcknowledged, setHardwareAcknowledged] = useState(false);
+  const [hardwareFilterLocked, setHardwareFilterLocked] = useState(false);
+  const steps: readonly StepName[] = hardwareRequired ? STEPS : STEPS.filter(item => item !== 'Hardware');
 
   useEffect(() => {
     if (!id) return;
     getAquarium(id)
-      .then((data) => {
+      .then(async (data) => {
         if (!data) {
           setLoadError('Aquarium not found.');
           return;
         }
-        setAquarium(data);
         setName(data.name);
         const read = (value: number | undefined) => (typeof value === 'number' ? String(value) : '');
         setLength(read(data.tankLengthCm));
@@ -93,6 +100,14 @@ export default function SetupWizardScreen() {
           setFishCount(String(data.fishCount));
           setFishWeights(data.fishWeightsG.map(String));
         }
+        if (needsHardwareConfirmation(data.deviceId, data.status)) {
+          const state = await readHardwareSetup(id);
+          setHardware(state.inventory || { sensors: [], equipment: [] });
+          setHardwareRequired(!state.confirmed);
+          setHardwareFilterLocked(true);
+          if (state.inventory) setHasFilter(state.inventory.equipment.includes('filter'));
+        }
+        setAquarium(data);
       })
       .catch((err: unknown) => setLoadError(getFirebaseErrorMessage(err, 'Aquarium could not be loaded.')));
   }, [id]);
@@ -116,7 +131,7 @@ export default function SetupWizardScreen() {
   if (loadError) return <Screen title="Set up aquarium" back><Message text={loadError} tone="danger" /></Screen>;
   if (!aquarium) return <Screen title="Set up aquarium" back><Loading label="Loading aquarium…" /></Screen>;
 
-  const stepIndex = STEPS.indexOf(step);
+  const stepIndex = steps.indexOf(step);
   const validate = (target: StepName): string => {
     if (target === 'Tank') {
       if (!name.trim()) return 'Give the aquarium a name.';
@@ -124,6 +139,11 @@ export default function SetupWizardScreen() {
       if (!effectiveVolume) return 'Enter the working water volume in litres.';
     }
     if (target === 'Filter' && hasFilter && !filterType.trim()) return 'Enter the filter type, or choose "No filter".';
+    if (target === 'Hardware') {
+      try { parseHardwareInventory(hardware); }
+      catch (err) { return err instanceof Error ? err.message : 'Check the hardware inventory.'; }
+      if (!hardwareAcknowledged) return 'Confirm the installed hardware checklist before continuing.';
+    }
     if (target === 'Fish') {
       if (!Number.isInteger(count) || count < 1 || count > 100) return 'Fish count must be a whole number from 1 to 100.';
       if (!weights) return 'Enter a weight in grams for every fish.';
@@ -133,11 +153,11 @@ export default function SetupWizardScreen() {
   const next = () => {
     const problem = validate(step);
     setError(problem);
-    if (!problem) setStep(STEPS[stepIndex + 1]);
+    if (!problem) setStep(steps[stepIndex + 1]);
   };
 
   const finish = async () => {
-    const problem = STEPS.map(validate).find(Boolean);
+    const problem = steps.map(validate).find(Boolean);
     if (problem || !effectiveVolume || !weights || !calculatedVolume) {
       setError(problem || 'Some details are missing.');
       return;
@@ -145,6 +165,10 @@ export default function SetupWizardScreen() {
     setSaving(true);
     setError('');
     try {
+      if (hardwareRequired) {
+        await confirmHardwareSetup(aquarium.id, parseHardwareInventory(hardware));
+        setHardwareRequired(false); // Do not repeat confirmation if profile saving needs a retry.
+      }
       await saveAquariumSetup(aquarium.id, {
         name: name.trim(),
         species: ['Goldfish'],
@@ -172,13 +196,17 @@ export default function SetupWizardScreen() {
 
   return (
     <Screen title="Set up your aquarium" eyebrow={`DEVICE ${aquarium.deviceId ?? ''}`} back right={<Badge label="Setup" tone="warning" />}>
-      <View style={styles.steps} accessibilityLabel={`Step ${stepIndex + 1} of ${STEPS.length}`}>
-        {STEPS.map((item, index) => (
+      <View style={styles.steps} accessibilityLabel={`Step ${stepIndex + 1} of ${steps.length}`}>
+        {steps.map((item, index) => (
           <Badge key={item} label={`${index + 1}. ${item}`} tone={item === step ? 'info' : index < stepIndex ? 'success' : 'neutral'} />
         ))}
       </View>
       <Message text={error} tone="danger" />
       <Card title={step}>
+        {step === 'Hardware' ? <HardwareChecklist value={hardware} acknowledged={hardwareAcknowledged}
+          onAcknowledge={setHardwareAcknowledged} onChange={value => {
+            setHardware(value); setHardwareAcknowledged(false); setHasFilter(value.equipment.includes('filter'));
+          }} /> : null}
         {step === 'Tank' ? (
           <>
             <Field label="Aquarium name" maxLength={60} value={name} onChangeText={setName} />
@@ -201,7 +229,8 @@ export default function SetupWizardScreen() {
         ) : null}
         {step === 'Filter' ? (
           <>
-            <Choice options={[{ value: 'yes', label: 'Has a filter' }, { value: 'no', label: 'No filter' }]} value={hasFilter ? 'yes' : 'no'} onChange={(value) => setHasFilter(value === 'yes')} />
+            {hardwareFilterLocked ? <Muted>{hasFilter ? 'Filtration is installed' : 'No filtration installed'} according to the hardware inventory.</Muted> :
+              <Choice options={[{ value: 'yes', label: 'Has a filter' }, { value: 'no', label: 'No filter' }]} value={hasFilter ? 'yes' : 'no'} onChange={(value) => setHasFilter(value === 'yes')} />}
             {hasFilter ? (
               <>
                 <Field label="Filter type" placeholder="e.g. Hang-on-back" maxLength={80} value={filterType} onChangeText={setFilterType} testID="setup-filter-type" />
@@ -260,7 +289,7 @@ export default function SetupWizardScreen() {
           </>
         ) : null}
         <View style={styles.actions}>
-          {stepIndex > 0 ? <View style={styles.flexOne}><Button label="Back" variant="ghost" disabled={saving} onPress={() => { setError(''); setStep(STEPS[stepIndex - 1]); }} /></View> : null}
+          {stepIndex > 0 ? <View style={styles.flexOne}><Button label="Back" variant="ghost" disabled={saving} onPress={() => { setError(''); setStep(steps[stepIndex - 1]); }} /></View> : null}
           <View style={styles.flexOne}>
             {step !== 'Thresholds'
               ? <Button label="Next" testID="setup-next" onPress={next} />

@@ -27,6 +27,11 @@ import { inviteLinks } from '@/utils/invite-link';
 
 /** Owner-only team page (web parity): invite, members, tank assignments, co-owners, last-owner guard. */
 export default function TeamScreen() {
+  const { active } = useOrg();
+  return <TeamContent key={active?.orgId ?? ''} />;
+}
+
+function TeamContent() {
   const { user } = useAuth();
   const { active, isOwner } = useOrg();
   const orgId = active?.orgId ?? null;
@@ -95,6 +100,7 @@ export default function TeamScreen() {
   const sendInvite = () => run('invite', async () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) throw new Error('Enter the caretaker’s email address.');
     if (inviteTanks.length === 0) throw new Error('Choose at least one tank for the caretaker.');
+    setLastInvite(null);
     const result = await createInvite({ orgId: active.orgId, email: email.trim().toLowerCase(), aquariumIds: inviteTanks });
     const links = inviteLinks(result.path, result.token);
     setLastInvite(links);

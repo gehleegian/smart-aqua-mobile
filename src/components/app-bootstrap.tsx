@@ -16,14 +16,14 @@ import { refreshPushToken, routeForNotificationData } from '@/services/push-serv
  */
 export function AppBootstrap() {
   const router = useRouter();
-  const { profile, user, emailAccessAllowed } = useAuth();
+  const { profile, user, emailAccessAllowed, loading } = useAuth();
   const handledLaunch = useRef(false);
   const uid = user?.uid ?? null;
   const isMember = Boolean(profile) && profile?.role !== 'Admin' && emailAccessAllowed;
 
   useEffect(() => {
     if (!uid) {
-      clearOrgContext();
+      if (!loading) clearOrgContext();
       return;
     }
     if (!isMember) return;
@@ -47,7 +47,7 @@ export function AppBootstrap() {
       tokenSubscription?.remove();
       appSubscription.remove();
     };
-  }, [isMember, uid]);
+  }, [isMember, uid, loading]);
 
   useEffect(() => {
     if (Constants.executionEnvironment === 'storeClient' || Platform.OS === 'web') return;

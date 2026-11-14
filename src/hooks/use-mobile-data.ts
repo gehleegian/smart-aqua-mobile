@@ -25,6 +25,7 @@ export function useMobileData(subscribeToTelemetry = true) {
   const org = useOrg();
   const [aquariums, setAquariums] = useState<Aquarium[]>([]);
   const [aquariumsLoaded, setAquariumsLoaded] = useState(false);
+  const [aquariumScope, setAquariumScope] = useState('');
   const [directory, setDirectory] = useState<AquariumDirectoryEntry[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [telemetry, setTelemetry] = useState<Record<string, DeviceTelemetry | null>>({});
@@ -38,6 +39,8 @@ export function useMobileData(subscribeToTelemetry = true) {
   const uid = user?.uid ?? null;
   const orgId = org.active?.orgId ?? null;
   const role = org.role;
+  const scope = `${uid}:${orgId}:${role}`;
+  const visibleAquariums = aquariumScope === scope ? aquariums : [];
 
   // Platform admin: directory only (no live readings or controls), as before.
   const loadDirectory = useCallback(async () => {
@@ -62,23 +65,30 @@ export function useMobileData(subscribeToTelemetry = true) {
 
   useEffect(() => {
     if (!profile || isAdmin || !uid || !org.loaded) return undefined;
-    return subscribeToOrgAquariums(
+    let active = true;
+    const stop = subscribeToOrgAquariums(
       { uid, orgId, role },
       (next) => {
+        if (!active) return;
         setAquariums(next);
+        setAquariumScope(scope);
         setAquariumsLoaded(true);
         setRefreshing(false);
         setError('');
       },
       (message) => {
+        if (!active) return;
+        setAquariums([]);
+        setAquariumScope(scope);
         setError(message);
         setAquariumsLoaded(true);
         setRefreshing(false);
       }
     );
-  }, [isAdmin, org.loaded, orgId, profile, refreshKey, role, uid]);
+    return () => { active = false; stop(); };
+  }, [isAdmin, org.loaded, orgId, profile, refreshKey, role, uid, scope]);
 
-  const aquariumIdsKey = aquariums.map((aquarium) => aquarium.id).join('|');
+  const aquariumIdsKey = visibleAquariums.map((aquarium) => aquarium.id).join('|');
   useEffect(() => {
     if (!subscribeToTelemetry || !profile || isAdmin || !aquariumIdsKey) return undefined;
     const unsubscribers = aquariumIdsKey.split('|').map((aquariumId) =>
@@ -109,11 +119,11 @@ export function useMobileData(subscribeToTelemetry = true) {
   }, [directory]);
 
   return {
-    aquariums,
+    aquariums: visibleAquariums,
     aquariumCountByOwner,
     directory,
     error,
-    loading: Boolean(profile) && !aquariumsLoaded && (isAdmin || !org.loaded || !aquariumsLoaded),
+    loading: Boolean(profile) && (isAdmin ? !aquariumsLoaded : !org.loaded || aquariumScope !== scope),
     profile,
     refreshing,
     telemetry,

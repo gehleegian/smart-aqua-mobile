@@ -15,7 +15,37 @@ npm ci
 cp .env.example .env     # only for builds against a real project; the emulator scripts don't need it
 ```
 
-Native modules (camera, FCM push, the dev client) need a **development build**, not Expo Go.
+## Run with Expo Go
+
+Keep the existing Firebase environment configuration. In PowerShell:
+
+```powershell
+cd C:\new\smart-aqua-mobile
+npm start
+```
+
+`npm start` (or `npm run start:go`) explicitly targets Expo Go over LAN, even
+though `expo-dev-client` remains installed. Stop the previous Metro server with
+Ctrl+C first. Install an Expo Go version compatible with this project's SDK 57,
+connect the phone and computer to the same Wi-Fi, and scan the terminal QR code
+inside Expo Go. Sign in to Expo CLI (`npx expo login`) and Expo Go with the same
+Expo account if prompted. The app's Firebase login is a separate account.
+
+To reset Metro's cache, use `npm start -- --clear`. If LAN is blocked, try
+`npx expo start --go --tunnel` (the CLI may ask to install its tunnel dependency).
+Do not use `--dev-client` when opening with Expo Go.
+
+Expo Go is for UI/development checks, not full production-device verification.
+Remote FCM push is unavailable there; the app keeps native notification imports
+guarded and explains this in alert settings. In-app alerts remain available.
+Custom `smartaqua://` invite links target the installed app, not Expo Go; use the
+web invitation flow when testing with Expo Go. Native build configuration and
+custom native plugins require a development build or APK.
+
+Use `npm run start:dev` to return to the development build for remote push and
+native app-link testing. No SDK downgrade, Firebase changes or native dependency
+removal is needed for switching launch modes. Actual Expo Go launch on the phone
+still needs verification.
 
 ## Run against the web repo's emulators (recommended)
 

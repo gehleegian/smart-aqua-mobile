@@ -5,23 +5,10 @@
 import '@/global.css';
 
 import { Platform } from 'react-native';
+import { lightPalette } from './light-palette';
 
 export const Colors = {
-  light: {
-    text: '#edf7f8',
-    background: '#071c24',
-    backgroundElement: '#102f3b',
-    backgroundSelected: '#153f49',
-    textSecondary: '#a0b7bd',
-    accent: '#5ce1cb',
-    accentStrong: '#007b73',
-    accentSoft: '#123d43',
-    success: '#5edba7',
-    warning: '#f4bf6a',
-    danger: '#ff8e91',
-    border: '#24434d',
-    panel: '#0d2a35',
-  },
+  light: lightPalette,
   dark: {
     text: '#edf7f8',
     background: '#071c24',
