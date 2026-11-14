@@ -3,14 +3,16 @@ import { ThemedText } from '@/components/themed-text';
 import { useAuth } from '@/context/auth-context';
 import { Redirect } from 'expo-router';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useTheme } from '@/hooks/use-theme';
 
 export default function TabsLayout() {
   const { emailAccessAllowed, loading, user } = useAuth();
+  const theme = useTheme();
 
   if (loading) {
     return (
-      <View style={styles.loading}>
-        <ActivityIndicator color="#22d3ee" />
+      <View style={[styles.loading, { backgroundColor: theme.background }]}>
+        <ActivityIndicator color={theme.accent} />
         <ThemedText type="small" themeColor="textSecondary">
           Loading your account…
         </ThemedText>
@@ -35,6 +37,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: '#0b1b2d',
   },
 });

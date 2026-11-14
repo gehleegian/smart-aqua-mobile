@@ -293,7 +293,7 @@ function AutomationEditor({
                   })}
                   keyboardType="number-pad"
                   editable={!saving}
-                  style={[styles.input, { borderColor: theme.border, color: theme.text }]}
+                  style={[styles.input, { borderColor: theme.border, color: theme.text, backgroundColor: theme.backgroundElement }]}
                   placeholderTextColor={theme.textSecondary}
                 />
               </View>
@@ -326,7 +326,7 @@ function TimeInput({ label, value, onChange }: { label: string; value: string; o
         keyboardType="numbers-and-punctuation"
         placeholder="HH:MM"
         placeholderTextColor={theme.textSecondary}
-        style={[styles.input, { borderColor: theme.border, color: theme.text }]}
+        style={[styles.input, { borderColor: theme.border, color: theme.text, backgroundColor: theme.backgroundElement }]}
       />
     </View>
   );
@@ -358,6 +358,6 @@ const styles = StyleSheet.create({
   formCard: { borderWidth: 1, borderRadius: 18, padding: Spacing.three, gap: Spacing.three },
   timeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },
   inputGroup: { gap: Spacing.one },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, fontSize: 16, backgroundColor: 'rgba(15, 23, 42, 0.55)' },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, fontSize: 16 },
   removeButton: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 11 },
 });

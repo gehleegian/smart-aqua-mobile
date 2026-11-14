@@ -165,7 +165,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
               </View>
             ) : null}
 
-            <View style={styles.section}>
+            <View style={[styles.section, { backgroundColor: theme.panel, borderColor: theme.border }]}>
               <ThemedText type="default">Basic information</ThemedText>
               <ProfileField
                 label="Aquarium name"
@@ -177,7 +177,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
               <ProfileField label="Fish species" value={form.species} editable={false} />
             </View>
 
-            <View style={styles.section}>
+            <View style={[styles.section, { backgroundColor: theme.panel, borderColor: theme.border }]}>
               <ThemedText type="default">Tank profile</ThemedText>
               <View style={styles.twoColumnRow}>
                 <ProfileField
@@ -246,7 +246,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
               </View>
             </View>
 
-            <View style={styles.section}>
+            <View style={[styles.section, { backgroundColor: theme.panel, borderColor: theme.border }]}>
               <ThemedText type="default">Goldfish profile</ThemedText>
               <ProfileField
                 label="Fish quantity"
@@ -280,7 +280,7 @@ export function AquariumProfileModal({ visible, aquarium, onClose, onSaved }: Pr
               </View>
             </View>
 
-            <View style={styles.section}>
+            <View style={[styles.section, { backgroundColor: theme.panel, borderColor: theme.border }]}>
               <ThemedText type="default">Monitoring values</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 Indoor Goldfish preset for an ordinary home aquarium: 20-24 C and pH 6.5-7.5. It is not a breeding or production preset, and every value remains editable.
@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
   closeButton: { borderRadius: 12, borderWidth: 1, minHeight: 44, paddingHorizontal: 14, paddingVertical: 10 },
   content: { gap: Spacing.three, padding: Spacing.three, paddingBottom: 48, width: '100%', maxWidth: 680, alignSelf: 'center' },
   message: { borderRadius: 10, borderWidth: 1, padding: Spacing.three },
-  section: { gap: 14, borderRadius: 20, padding: 16, backgroundColor: '#0d2a35', borderColor: '#24434d', borderWidth: 1 },
+  section: { gap: 14, borderRadius: 20, padding: 16, borderWidth: 1 },
   field: { gap: 6, width: '100%' },
   compactField: { flex: 1, gap: 6, minWidth: 0 },
   twoColumnRow: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.two },

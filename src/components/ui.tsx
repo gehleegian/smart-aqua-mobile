@@ -127,7 +127,7 @@ export function Button({
         compact && styles.buttonCompact,
         { backgroundColor: background, borderColor: border, opacity: disabled ? 0.5 : pressed ? 0.8 : 1 },
       ]}>
-      {busy ? <ActivityIndicator color="#ffffff" /> : (
+      {busy ? <ActivityIndicator color={variant === 'primary' || variant === 'danger' ? '#ffffff' : theme.text} /> : (
         <ThemedText type="smallBold" style={{ color: variant === 'primary' || variant === 'danger' ? '#ffffff' : theme.text, textAlign: 'center', flexShrink: 1 }}>{label}</ThemedText>
       )}
     </Pressable>

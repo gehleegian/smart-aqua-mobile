@@ -46,6 +46,7 @@ export default function TanksScreen() {
       tabInset
       right={isAdmin ? <Badge label="Admin" tone="info" /> : <RoleBadge />}>
       <Message text={data.error} tone="danger" />
+      {isAdmin ? <Button label="Device inventory" onPress={() => router.push('/device-inventory')} /> : null}
       {pendingInvite ? (
         <Card title="You have an invite">
           <Muted>An owner invited you to look after their tanks.</Muted>
@@ -69,6 +70,8 @@ export default function TanksScreen() {
           <View style={styles.sectionHeader}>
             <View style={styles.flexOne}>
               <ThemedText type="default" style={styles.title}>{org.active?.org.name ?? 'My tanks'}</ThemedText>
+              <Muted>Organization: {org.active?.org.name ?? 'Not selected'}</Muted>
+              <Muted>Signed in as {data.profile?.name ?? 'User'} · {org.isOwner ? 'Owner' : 'Caretaker'}</Muted>
               <Muted>{data.aquariums.length} {data.aquariums.length === 1 ? 'aquarium' : 'aquariums'} · pull down to refresh</Muted>
             </View>
             {org.isOwner || !ownsAnOrg ? <Button label="+ Add device" variant="secondary" compact testID="add-device" onPress={() => router.push('/add-device')} /> : null}

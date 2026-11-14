@@ -10,6 +10,10 @@ import { Badge, Button, Card, Choice, Field, formatDateTime, Loading, Message, M
 import { Spacing } from '@/constants/theme';
 import { generateReport, listReports, manilaDateKey, reportFileUrl, type GeneratedReport, type ReportType } from '@/services/history-reports-service';
 import { describeWaterTrend } from '@/utils/waterTrends';
+import { useMobileData } from '@/hooks/use-mobile-data';
+import { useAuth } from '@/context/auth-context';
+import { useOrg } from '@/services/org-context';
+import { readReportSelection, saveReportSelection, resolveSelectedReport } from '@/services/last-view';
 
 function formatDuration(ms: number) {
   if (ms <= 0) return '0 min';
@@ -22,6 +26,17 @@ function formatDuration(ms: number) {
 /** FR21: list, in-app summary, generate (generateMonitoringReport), and PDF/CSV through the share sheet. */
 export default function ReportsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const org = useOrg();
+  const { user } = useAuth();
+  return <ReportsContent key={`${user?.uid}:${org.active?.orgId}:${org.role}:${id}`} />;
+}
+
+function ReportsContent() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const data = useMobileData(false);
+  const org = useOrg();
+  const permitted = data.aquariums.some(item => item.id === id);
+  const selectionScope = `${data.profile?.id}:${org.active?.orgId}:${org.role}:${id}`;
   const [reports, setReports] = useState<GeneratedReport[] | null>(null);
   const [selected, setSelected] = useState<GeneratedReport | null>(null);
   const [type, setType] = useState<ReportType>('daily');
@@ -30,17 +45,22 @@ export default function ReportsScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(async () => {
-    if (!id) return;
+  const load = useCallback(async (generatedId?: string) => {
+    if (!id || !permitted) return;
     try {
+      const saved = await readReportSelection(selectionScope);
       const next = await listReports(id);
       setReports(next);
-      setSelected((current) => (current ? next.find((item) => item.id === current.id) ?? current : next[0] ?? null));
+      setSelected((current) => resolveSelectedReport(next, current?.id, saved, generatedId));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Reports could not be loaded.');
       setReports([]);
     }
-  }, [id]);
+  }, [id, permitted, selectionScope]);
+
+  useEffect(() => {
+    if (permitted && selected && reports?.some(item => item.id === selected.id)) void saveReportSelection(selectionScope, selected.id);
+  }, [permitted, selected, reports, selectionScope]);
 
   useEffect(() => {
     const timer = setTimeout(() => void load(), 0);
@@ -57,10 +77,10 @@ export default function ReportsScreen() {
     setError('');
     setNotice('');
     try {
-      await generateReport({ aquariumId: id, reportType: type, startDate });
+      const result = await generateReport({ aquariumId: id, reportType: type, startDate });
       setNotice('Report generated.');
       setSelected(null);
-      await load();
+      await load(result.reportId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The report could not be generated.');
     } finally {
@@ -93,6 +113,8 @@ export default function ReportsScreen() {
     }
   };
 
+  if (data.loading) return <Screen title="Reports" back><Loading label="Loading aquarium…" /></Screen>;
+  if (!permitted) return <Screen title="Reports" back><Message text="This aquarium is not assigned to you in the active organization." tone="warning" /></Screen>;
   return (
     <Screen title="Reports" eyebrow="MONITORING REPORTS" back onRefresh={() => void load()} refreshing={reports === null}>
       <Message text={error} tone="danger" />

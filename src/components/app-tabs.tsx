@@ -1,9 +1,9 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
-import { Colors } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/context/auth-context';
 
 export default function AppTabs() {
-  const colors = Colors.dark;
+  const colors = useTheme();
   const { profile } = useAuth();
 
   return (
