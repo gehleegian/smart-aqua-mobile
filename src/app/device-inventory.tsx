@@ -3,7 +3,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Badge, Button, Card, Choice, Field, Loading, Message, Muted, Row, Screen } from '@/components/ui';
 import { useAuth } from '@/context/auth-context';
 import { subscribeToDeviceInventory, type DeviceInventorySnapshot } from '@/services/device-inventory-service';
-import { inventorySensorStatuses, inventoryStatus } from '@/utils/deviceInventory';
+import { inventoryEquipmentStatuses, inventorySensorStatuses, inventoryStatus } from '@/utils/deviceInventory';
 
 export default function DeviceInventoryScreen() {
   const { profile, user, emailAccessAllowed } = useAuth();
@@ -34,6 +34,7 @@ export default function DeviceInventoryScreen() {
     <Choice options={['All', 'Online', 'Offline', 'Unavailable', 'Not reporting', 'Unassigned'].map(value => ({ value, label: value }))} value={filter} onChange={value => { setFilter(value); setPage(1); }} />
     {filtered.slice((currentPage - 1) * 10, currentPage * 10).map(({ device, status }, index) => {
       const signals = inventorySensorStatuses(device, snapshot?.telemetry[device.aquariumId], snapshot?.connected ?? false, clock, snapshot?.errors[device.aquariumId]);
+      const equipment = inventoryEquipmentStatuses(device, snapshot?.telemetry[device.aquariumId], snapshot?.connected ?? false, clock, snapshot?.errors[device.aquariumId]);
       return <Card key={device.id} title={`${(currentPage - 1) * 10 + index + 1}. ${device.id}`} right={<Badge label={status} tone={status === 'Online' ? 'success' : 'neutral'} />}>
         <Row label="Aquarium" value={device.aquariumName || 'Unassigned'} />
         <Row label="Owner" value={device.ownerName} />
@@ -44,6 +45,10 @@ export default function DeviceInventoryScreen() {
           <Muted>{sensor.reason}</Muted>
         </Card>)}
         {!signals.length ? <Muted>No sensor diagnostics available.</Muted> : null}
+        {equipment.length ? <Card title="Equipment status">
+          {equipment.map(item => <Row key={item.type} label={item.label} value={item.status} />)}
+          <Muted>Device-reported relay state, not verified physical operation. Unknown when telemetry is missing or stale.</Muted>
+        </Card> : null}
       </Card>;
     })}
     {snapshot && !filtered.length ? <Muted>No matching devices.</Muted> : null}
