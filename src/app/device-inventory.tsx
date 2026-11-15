@@ -42,7 +42,6 @@ export default function DeviceInventoryScreen() {
         <Row label="Equipment" value={device.equipment?.join(', ') || 'Not confirmed'} />
         {signals.map(sensor => <Card key={sensor.type} title={`${sensor.label}${sensor.count !== null ? ` × ${sensor.count}` : ''}`} right={<Badge label={sensor.status} tone={sensor.status === 'Fault' ? 'warning' : sensor.status === 'Reporting' ? 'success' : 'neutral'} />}>
           <Muted>{sensor.reason}</Muted>
-          {sensor.type === 'temperature' && sensor.count && sensor.count > 1 ? <Muted>The firmware reports a shared temperature channel; individual probe status is unknown.</Muted> : null}
         </Card>)}
         {!signals.length ? <Muted>No sensor diagnostics available.</Muted> : null}
       </Card>;
