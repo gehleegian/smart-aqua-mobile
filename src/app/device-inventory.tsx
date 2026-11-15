@@ -20,7 +20,7 @@ export default function DeviceInventoryScreen() {
   }, [allowed, user?.uid]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer); }, []);
   if (!allowed) return <Screen title="Device inventory" back><Message text="Administrator access is required." tone="warning" /></Screen>;
-  const clock = now + (snapshot?.clockOffset ?? 0);
+  const clock = Math.max(now, snapshot?.observedAt ?? now) + (snapshot?.clockOffset ?? 0);
   const rows = (snapshot?.rows ?? []).map(device => ({ device, status: inventoryStatus(device, snapshot?.telemetry[device.aquariumId], snapshot?.connected ?? false, clock, snapshot?.errors[device.aquariumId]) }));
   const query = search.trim().toLowerCase();
   const filtered = rows.filter(({ device, status }) => (filter === 'All' || status === filter) && `${device.id} ${device.aquariumName} ${device.ownerName} ${device.ownerEmail}`.toLowerCase().includes(query));
