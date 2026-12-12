@@ -857,7 +857,7 @@ export function getFirebaseErrorMessage(error: unknown, fallback: string) {
     'auth/invalid-credential': 'Incorrect email or password.',
     'auth/email-already-in-use': 'An account already uses this email address.',
     'auth/invalid-email': 'Enter a valid email address.',
-    'auth/weak-password': 'Use a stronger password with at least six characters.',
+    'auth/weak-password': 'Use a stronger password: at least 8 characters, with a letter and a number.',
     'auth/too-many-requests': 'Too many attempts. Please wait before trying again.',
   };
   if (known[code]) return known[code];

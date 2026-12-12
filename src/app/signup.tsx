@@ -18,6 +18,7 @@ import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { getFirebaseErrorMessage } from '@/services/firebase-service';
+import { newPasswordError, PASSWORD_RULE_HINT, passwordRuleError } from '@/utils/passwordRules';
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -36,12 +37,9 @@ export default function SignupScreen() {
       setError('Complete all account fields.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must contain at least six characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+    const passwordError = newPasswordError(password, confirmPassword);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
 
@@ -68,10 +66,13 @@ export default function SignupScreen() {
           </View>
 
           <ThemedView type="panel" style={[styles.card, { borderColor: theme.border }]}>
-            <Field label="Full name" value={name} onChangeText={setName} placeholder="Enter your full name" />
-            <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" />
-            <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least six characters" secureTextEntry />
-            <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry />
+            <Field label="Full name" value={name} onChangeText={setName} placeholder="Enter your full name" testID="signup-name" />
+            <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" testID="signup-email" />
+            <Field label="Password" value={password} onChangeText={setPassword} placeholder={PASSWORD_RULE_HINT} secureTextEntry testID="signup-password" />
+            {password && passwordRuleError(password) ? (
+              <ThemedText type="small" testID="signup-password-rule" style={[styles.inlineError, { color: theme.danger }]}>{passwordRuleError(password)}</ThemedText>
+            ) : null}
+            <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Repeat your password" secureTextEntry testID="signup-confirm-password" />
 
             {error ? (
               <View style={styles.errorBox}>
@@ -82,6 +83,7 @@ export default function SignupScreen() {
             <Pressable
               disabled={submitting || Boolean(firebaseError)}
               accessibilityRole="button"
+              testID="signup-submit"
               onPress={() => void handleSignup()}
               style={({ pressed }) => [styles.primaryButton, { backgroundColor: theme.accentStrong }, (pressed || submitting || Boolean(firebaseError)) && styles.buttonDisabled]}>
               {submitting ? <ActivityIndicator color="#082f49" /> : (
@@ -120,6 +122,7 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: 22, padding: 20, gap: 18 },
   field: { gap: Spacing.two },
   input: { minHeight: 52, borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 13, fontSize: 16 },
+  inlineError: { marginTop: -10 },
   errorBox: { borderRadius: 12, padding: 12, backgroundColor: 'rgba(248, 113, 113, 0.1)' },
   primaryButton: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   primaryButtonText: { color: '#082f49' },
