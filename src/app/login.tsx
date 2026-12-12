@@ -115,6 +115,9 @@ export default function LoginScreen() {
               <>
                 <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" testID="login-email" />
                 <Field label="Password" value={password} onChangeText={setPassword} placeholder="Enter your password" secureTextEntry testID="login-password" />
+                <Pressable accessibilityRole="button" testID="login-forgot-password" onPress={() => router.push('/forgot-password')} style={styles.forgotButton}>
+                  <ThemedText type="small" style={{ color: theme.accent }}>Forgot password?</ThemedText>
+                </Pressable>
               </>
             )}
 
@@ -177,5 +180,6 @@ const styles = StyleSheet.create({
   primaryButton: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   primaryButtonText: { color: '#082f49' },
   buttonDisabled: { opacity: 0.55 },
+  forgotButton: { alignSelf: 'flex-end', minHeight: 32, justifyContent: 'center', marginTop: -8 },
   textButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: Spacing.two },
 });
