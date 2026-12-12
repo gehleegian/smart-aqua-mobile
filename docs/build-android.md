@@ -29,9 +29,9 @@ cd ../smart-aqua-pro-v1 && npm run demo -- --mfa-mock
 
 # terminal 2: this repo
 npm ci
-node scripts/build-apk.mjs emulator          # → dist/smartaqua-pro-emulator.apk
+node scripts/build-apk.mjs emulator          # → dist/smartaqua-pro-v1.0.0-2-emulator.apk
 emulator -avd smartaqua_api36 &              # or plug in a phone
-adb install -r dist/smartaqua-pro-emulator.apk
+adb install -r dist/smartaqua-pro-v1.0.0-2-emulator.apk
 ```
 
 - The Android emulator reaches the computer at `10.0.2.2`, which is the default.
@@ -74,13 +74,13 @@ export GOOGLE_SERVICES_JSON="$HOME/.smartaqua-keys/google-services.json"
 
 ```bash
 source ~/.smartaqua-keys/release-signing.env
-node scripts/build-apk.mjs production        # → dist/smartaqua-pro-production.apk
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/smartaqua-pro-production.apk | grep -E "DN|SHA-256"
+node scripts/build-apk.mjs production        # → dist/smartaqua-pro-v1.0.0-2.apk
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/smartaqua-pro-v1.0.0-2.apk | grep -E "DN|SHA-256"
 ```
 
 The certificate DN must be `CN=SmartAqua Pro, …`, not `CN=Android Debug`. The SHA-256 fingerprint is public (it is not a secret) and is what to register in the Firebase console if a feature ever needs it.
 
-Upgrading a phone that has a **debug-signed** build installed: Android refuses to install over it (signature mismatch). Uninstall the old app first (`adb uninstall com.smartaqua.pro`), then `adb install dist/smartaqua-pro-production.apk`.
+Upgrading a phone that has a **debug-signed** build installed: Android refuses to install over it (signature mismatch). Uninstall the old app first (`adb uninstall com.smartaqua.pro`), then `adb install dist/smartaqua-pro-v1.0.0-2.apk`.
 
 ### 2c. Handover (Gian or another teammate building the APK)
 
