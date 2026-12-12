@@ -545,6 +545,8 @@ export async function updateAquariumProfile(
   const batch = writeBatch(firebase.db);
   batch.update(snapshot.ref, {
     ...updates,
+    // The rules require the editor's uid; it feeds the settings-change log.
+    updatedBy: firebase.auth.currentUser?.uid,
     updatedAt,
     directorySchemaVersion: DIRECTORY_SCHEMA_VERSION,
   });
@@ -609,6 +611,8 @@ async function commitAquariumControlUpdate(
 
   batch.update(snapshot.ref, {
     ...updates,
+    // The rules require the editor's uid; it feeds the settings-change log.
+    updatedBy: firebase.auth.currentUser?.uid,
     updatedAt,
     directorySchemaVersion: DIRECTORY_SCHEMA_VERSION,
   });
@@ -857,7 +861,8 @@ export function getFirebaseErrorMessage(error: unknown, fallback: string) {
     'auth/invalid-credential': 'Incorrect email or password.',
     'auth/email-already-in-use': 'An account already uses this email address.',
     'auth/invalid-email': 'Enter a valid email address.',
-    'auth/weak-password': 'Use a stronger password with at least six characters.',
+    'auth/weak-password': 'Use a stronger password: at least 8 characters, with a letter and a number.',
+    'auth/user-disabled': 'Your temporary password expired. Ask your owner to resend it.',
     'auth/too-many-requests': 'Too many attempts. Please wait before trying again.',
   };
   if (known[code]) return known[code];

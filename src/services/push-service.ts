@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 
 import { auth, db } from '@/firebase';
 import { usingEmulators } from '@/firebase-emulators';
+import { routeForPage } from '@/utils/notification-routes';
 
 export type PushPlatform = 'android' | 'ios';
 export type PushAvailability =
@@ -145,11 +146,16 @@ export async function pushEnabledHere() {
   return (await getDoc(doc(db, 'users', uid, 'fcmTokens', await tokenId(token)))).exists();
 }
 
-/** The functions send data { kind, aquariumId, alertId?, recommendationId? }: open that tank. */
+/** The functions send data { kind, notificationId, page, aquariumId?, alertId?, recommendationId? }. */
 export function routeForNotificationData(data: unknown): string | null {
   if (!data || typeof data !== 'object') return null;
-  const aquariumId = (data as Record<string, unknown>).aquariumId;
-  return typeof aquariumId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(aquariumId)
-    ? `/tank/${aquariumId}`
-    : null;
+  const { page, aquariumId } = data as Record<string, unknown>;
+  if (typeof page === 'string') return routeForPage(page, aquariumId);
+  const fallback = routeForPage('', aquariumId);
+  return fallback !== '/inbox' || notificationIdFromData(data) ? fallback : null;
+}
+
+export function notificationIdFromData(data: unknown): string | null {
+  const id = (data as Record<string, unknown> | null | undefined)?.notificationId;
+  return typeof id === 'string' && /^[^/]{1,512}$/.test(id) ? id : null;
 }

@@ -13,6 +13,7 @@ import {
   subscribeToCurrentUserProfile,
   VERIFICATION_POLICY_UNAVAILABLE_MESSAGE,
 } from '@/services/firebase-service';
+import { changeTempPassword, recordAuthEvent, requiresPasswordChange } from '@/services/account-service';
 import type { UserProfile } from '@/types/domain';
 
 type AuthContextValue = {
@@ -23,7 +24,11 @@ type AuthContextValue = {
   emailAccessAllowed: boolean;
   verificationError: string;
   profile: UserProfile | null;
-  signIn: (email: string, password: string) => Promise<UserProfile | null>;
+  mustChangePassword: boolean;
+  /** Shown once on the login screen (for example after a password change). */
+  notice: string;
+  signIn: (email: string, password: string) => Promise<(UserProfile & { mustChangePassword?: boolean }) | null>;
+  changePassword: (newPassword: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   resendVerification: () => Promise<void>;
   refreshVerification: () => Promise<boolean>;
@@ -39,6 +44,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [emailAccessAllowed, setEmailAccessAllowed] = useState(false);
   const [verificationError, setVerificationError] = useState('');
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     if (!auth) {
@@ -53,6 +60,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setEmailAccessAllowed(false);
         setVerificationError('');
         setProfile(null);
+        setMustChangePassword(false);
         setLoading(false);
         return;
       }
@@ -64,9 +72,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setVerificationError('');
       setProfile(null);
 
-      void hasProtectedEmailAccess(nextUser)
-        .then(async (allowed) => {
+      void Promise.all([hasProtectedEmailAccess(nextUser), requiresPasswordChange(nextUser)])
+        .then(async ([allowed, passwordPending]) => {
           if (firebaseAuth.currentUser?.uid !== nextUser.uid) return;
+          setMustChangePassword(passwordPending);
           setEmailAccessAllowed(allowed);
           setProfile(allowed ? await getCurrentUserProfile(nextUser) : null);
         })
@@ -118,10 +127,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       emailAccessAllowed,
       verificationError,
       profile,
+      mustChangePassword,
+      notice,
       signIn: async (email, password) => {
+        setNotice('');
         const nextProfile = await signInUser(email, password);
+        const passwordPending = await requiresPasswordChange(auth?.currentUser);
+        setMustChangePassword(passwordPending);
         setProfile(nextProfile);
+        if (passwordPending) return nextProfile && { ...nextProfile, mustChangePassword: true };
+        if (nextProfile) void recordAuthEvent('login');
         return nextProfile;
+      },
+      changePassword: async (newPassword) => {
+        const email = auth?.currentUser?.email ?? '';
+        await changeTempPassword(newPassword);
+        // The server revoked the session: sign in again with the new password.
+        try {
+          const nextProfile = await signInUser(email, newPassword);
+          setMustChangePassword(false);
+          setProfile(nextProfile);
+          void recordAuthEvent('login');
+        } catch {
+          setNotice('Password changed. Sign in with your new password.');
+          await signOutUser();
+        }
       },
       signUp: registerUser,
       resendVerification: resendVerificationEmail,
@@ -134,9 +164,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         return allowed;
       },
-      signOut: signOutUser,
+      signOut: async () => {
+        await recordAuthEvent('logout');
+        await signOutUser();
+      },
     }),
-    [emailAccessAllowed, emailVerified, loading, profile, user, verificationError]
+    [emailAccessAllowed, emailVerified, loading, mustChangePassword, notice, profile, user, verificationError]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

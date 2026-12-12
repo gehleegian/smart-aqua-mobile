@@ -1,10 +1,10 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAppearance, useTheme } from '@/hooks/use-theme';
 
 import { AppBootstrap } from '@/components/app-bootstrap';
-import { RememberView } from '@/components/remember-view';
+import { AppNavigator } from '@/components/app-navigator';
 import { AuthProvider } from '@/context/auth-context';
 
 export default function RootLayout() {
@@ -19,13 +19,7 @@ export default function RootLayout() {
         <View style={[styles.background, { backgroundColor: colors.background }]}>
           <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
           <AppBootstrap />
-          <RememberView />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.background },
-            }}
-          />
+          <AppNavigator />
         </View>
       </ThemeProvider>
     </AuthProvider>

@@ -15,9 +15,11 @@ import { AppIcon, type AppIconName } from './app-icon';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
+import { useUnreadBadge } from '@/hooks/use-unread-count';
 
 export default function AppTabs() {
   const { profile } = useAuth();
+  const unread = useUnreadBadge();
 
   return (
     <Tabs style={{ flex: 1 }}>
@@ -29,6 +31,9 @@ export default function AppTabs() {
           </TabTrigger>
           <TabTrigger name="alerts" href="/alerts" asChild>
             <TabButton icon="bell">Alerts</TabButton>
+          </TabTrigger>
+          <TabTrigger name="inbox" href="/inbox" asChild>
+            <TabButton icon="inbox">{unread ? `Inbox (${unread})` : 'Inbox'}</TabButton>
           </TabTrigger>
           {profile?.role !== 'Admin' ? <TabTrigger name="team" href="/team" asChild>
             <TabButton icon="team">Team</TabButton>

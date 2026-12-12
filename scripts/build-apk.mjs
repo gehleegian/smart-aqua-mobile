@@ -11,6 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
+import { apkFileName } from './app-version.js';
 
 const target = process.argv[2];
 // --skip-prebuild reuses android/ (faster rebuilds after JS-only changes).
@@ -66,6 +67,6 @@ run(process.platform === 'win32' ? 'gradlew.bat' : './gradlew', ['assembleReleas
 const built = path.join(root, 'android/app/build/outputs/apk/release/app-release.apk');
 if (!existsSync(built)) throw new Error(`APK not found at ${built}`);
 mkdirSync(path.join(root, 'dist'), { recursive: true });
-const out = path.join(root, 'dist', `smartaqua-pro-${target}.apk`);
+const out = path.join(root, 'dist', apkFileName(target));
 copyFileSync(built, out);
 console.log(`\nAPK: ${out}`);

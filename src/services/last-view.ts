@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export function safeView(path: string, admin = false) {
-  if (['/dashboard', '/settings', ...(admin ? ['/device-inventory'] : ['/alerts', '/team'])].includes(path)) return path;
+  if (['/dashboard', '/inbox', '/settings', ...(admin ? ['/device-inventory'] : ['/alerts', '/team'])].includes(path)) return path;
   return !admin && /^\/tank\/[A-Za-z0-9_-]{1,128}(?:\/(?:assessment|history|reports|recommendations))?$/.test(path) ? path : null;
 }
 export async function readView(scope: string, admin = false) {
