@@ -19,6 +19,7 @@ const paths = {
   fish: 'M3 12c5-8 12-8 16 0-4 8-11 8-16 0ZM19 12l3-4v8l-3-4ZM8 10h.01',
   team: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM17 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87',
   check: 'm5 12 4 4L19 6',
+  inbox: 'M4 13h5l1 3h4l1-3h5M4 13l3-8h10l3 8v6H4Z',
 } as const;
 
 export type AppIconName = keyof typeof paths;

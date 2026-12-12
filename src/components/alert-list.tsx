@@ -24,7 +24,7 @@ type Row = AquariumAlert & { tankName: string };
 /**
  * alert_records for the given tanks (created, deduplicated and resolved by the
  * Cloud Functions). Shows severity, occurrences, last seen and the linked
- * recommendation. Opening one marks it read (the only client write allowed).
+ * recommendation. Read only on the explicit button, like the web's Acknowledge.
  */
 export function AlertList({ aquariums, compact = false, showResolved = true }: { aquariums: Aquarium[]; compact?: boolean; showResolved?: boolean }) {
   const theme = useTheme();
@@ -77,10 +77,9 @@ export function AlertList({ aquariums, compact = false, showResolved = true }: {
           <View key={alert.id} style={[styles.alert, { borderColor: theme.border, backgroundColor: theme.background }]}>
           <Pressable
             accessibilityRole="button"
-            accessibilityHint="Expands details and marks the alert read"
+            accessibilityHint="Expands details"
             accessibilityState={{ expanded }}
             onPress={() => {
-              if (!expanded && !alert.isRead) void markAlertRead(alert.id).catch(() => undefined);
               setExpandedId(expanded ? '' : `${key}:${alert.id}`);
             }} style={styles.alertToggle}>
             <View style={styles.rowBetween}>
@@ -105,6 +104,8 @@ export function AlertList({ aquariums, compact = false, showResolved = true }: {
             <Muted>Last detected {formatDateTime(alert.lastDetectedAt)}</Muted>
             {alert.resolvedAt !== null ? <Muted>Resolved {formatDateTime(alert.resolvedAt)}</Muted> : null}
             {linked?.aquariumId === alert.aquariumId ? <Muted>Recommendation ({linked.status}): {linked.action}</Muted> : null}
+            {!alert.isRead ? <Button label="Mark as read" testID={`alert-read-${alert.id}`} variant="secondary" compact
+              onPress={() => void markAlertRead(alert.id).catch(() => undefined)} /> : null}
             {!compact ? <Button label="Open aquarium" variant="secondary" compact onPress={() => router.push(`/tank/${alert.aquariumId}`)} /> : null}
           </View> : null}
           </View>

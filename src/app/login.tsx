@@ -17,6 +17,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
+import { recordAuthEvent } from '@/services/account-service';
 import { useTheme } from '@/hooks/use-theme';
 import { getCurrentUserProfile, getFirebaseErrorMessage, hasProtectedEmailAccess } from '@/services/firebase-service';
 import { mfaFlows } from '@/services/mfa-service';
@@ -27,7 +28,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { firebaseError, signIn, verificationError } = useAuth();
+  const { firebaseError, notice, signIn, verificationError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -55,6 +56,8 @@ export default function LoginScreen() {
       setSubmitting(true);
       setError('');
       const profile = await signIn(email, password);
+      // A temporary password shows only the change-password screen (AppNavigator).
+      if (profile?.mustChangePassword) return;
       await goNext(Boolean(profile));
     } catch (loginError) {
       if (isMfaRequiredError(loginError)) {
@@ -78,7 +81,10 @@ export default function LoginScreen() {
       setError('');
       const credential = await mfaFlows.resolveChallenge(challenge, code);
       const allowed = await hasProtectedEmailAccess(credential.user);
-      if (allowed) await getCurrentUserProfile(credential.user);
+      if (allowed) {
+        await getCurrentUserProfile(credential.user);
+        void recordAuthEvent('login');
+      }
       await goNext(allowed);
     } catch (codeError) {
       setError(getFirebaseErrorMessage(codeError, 'The code was not accepted.'));
@@ -120,6 +126,8 @@ export default function LoginScreen() {
                 </Pressable>
               </>
             )}
+
+            {notice ? <ThemedText type="small" style={{ color: theme.accent }}>{notice}</ThemedText> : null}
 
             {error || verificationError ? (
               <View style={styles.errorBox}>

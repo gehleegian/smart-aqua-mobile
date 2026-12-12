@@ -92,7 +92,7 @@ it('command histories reset on aquarium change and ignore old callbacks', async 
   expect(mockUnsubscribe).toHaveBeenCalled();
 });
 
-it('shows five alerts first, expands the rest and marks read only on opening an alert', async () => {
+it('shows five alerts first, expands the rest and marks read only from the explicit button', async () => {
   await act(async () => { tree = create(createElement(AlertList, { aquariums: [aquarium] })); });
   await act(async () => mockAlertSubscriptions.get('a')?.(Array.from({ length: 7 }, (_, i) => ({ id: `alert-${i}`, aquariumId: 'a', title: `Alert number ${i}`, message: 'Check tank', severity: 'warning', lastDetectedAt: 10000 - i, resolvedAt: null, isRead: false, occurrences: 1 }))));
   expect(content()).toContain('Alert number 4');
@@ -100,8 +100,10 @@ it('shows five alerts first, expands the rest and marks read only on opening an 
   await act(async () => button('more-alerts').props.onPress());
   expect(content()).toContain('Alert number 6');
   expect(mockMarkRead).not.toHaveBeenCalled();
-  const toggle = tree.root.findAllByProps({ accessibilityHint: 'Expands details and marks the alert read' })[0];
+  const toggle = tree.root.findAllByProps({ accessibilityHint: 'Expands details' })[0];
   await act(async () => toggle.props.onPress());
+  expect(mockMarkRead).not.toHaveBeenCalled();
+  await act(async () => button('alert-read-alert-0').props.onPress());
   expect(mockMarkRead).toHaveBeenCalledTimes(1);
   expect(mockMarkRead).toHaveBeenCalledWith('alert-0');
   expect(mockPush).not.toHaveBeenCalled();
